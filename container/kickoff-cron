@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""kickoff-cron: run the due lines of one crontab file, as the plain user.
+
+Why this and not the cron daemon: Debian's cron must run as root (it switches
+user for every job and keeps its files under /var/spool). This container runs
+as a plain user with no way to become root, so a real cron cannot start in it.
+This loop does the one thing kickoff needs: once a minute it reads the crontab
+file on the volume and starts every line whose five time fields match the
+local time. The file is written by container/crontab, which stands in for the
+`crontab` command, so kickoff itself is unchanged.
+
+Understood: the five fields with numbers, *, lists (1,5), ranges (1-5), steps
+(*/10, 1-30/5), month and weekday names, and NAME=value lines. Not understood
+(logged once and skipped): @reboot and the other @ words, and % in a command.
+A minute that passes while the container is stopped is not made up afterwards;
+kickoff's own line runs every day, so a missed start happens the next day.
+
+Files, next to the crontab: cron.log (what was started, and what the jobs
+printed) and cron.heartbeat (touched every minute; the health check reads it).
+"""
+import os, re, signal, subprocess, sys, time
+
+CRON = os.environ.get("KICKOFF_CRON_FILE", "/data/crontab")
+DIR = os.path.dirname(CRON) or "."
+LOG = os.path.join(DIR, "cron.log")
+BEAT = os.path.join(DIR, "cron.heartbeat")
+NAMES = [{}, {}, {},
+         {n: i + 1 for i, n in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split())},
+         {n: i for i, n in enumerate("sun mon tue wed thu fri sat".split())}]
+RANGES = [(0, 59), (0, 23), (1, 31), (1, 12), (0, 7)]
+ASSIGN = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$")
+
+
+def log(text):
+    line = "%s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), text)
+    try:
+        with open(LOG, "a") as f:
+            f.write(line)
+    except OSError:
+        pass
+    sys.stdout.write(line)
+    sys.stdout.flush()
+
+
+def field(text, i):
+    """The set of values one time field allows. Raises ValueError if it is not a time field."""
+    lo, hi = RANGES[i]
+    out = set()
+    for part in text.lower().split(","):
+        step = 1
+        if "/" in part:
+            part, s = part.split("/", 1)
+            step = int(s)
+            if step < 1:
+                raise ValueError(text)
+        if part == "*":
+            a, b = lo, hi
+        elif "-" in part:
+            a, b = (NAMES[i][x] if x in NAMES[i] else int(x) for x in part.split("-", 1))
+        else:
+            a = NAMES[i][part] if part in NAMES[i] else int(part)
+            b = a if step == 1 else hi
+        if a < lo or b > hi or a > b:
+            raise ValueError(text)
+        out.update(range(a, b + 1, step))
+    if i == 4 and 7 in out:  # 0 and 7 are both Sunday
+        out.add(0)
+    return out
+
+
+def due(fields, t):
+    """True if the five fields match local time t, by cron's rule for the two day fields."""
+    minute, hour, dom, month, dow = (field(f, i) for i, f in enumerate(fields))
+    if t.tm_min not in minute or t.tm_hour not in hour or t.tm_mon not in month:
+        return False
+    dom_ok = t.tm_mday in dom
+    dow_ok = (t.tm_wday + 1) % 7 in dow  # Python: Monday is 0. cron: Sunday is 0.
+    if fields[2].startswith("*") or fields[4].startswith("*"):
+        return dom_ok and dow_ok
+    return dom_ok or dow_ok
+
+
+def tick(t, warned, children):
+    try:
+        with open(CRON) as f:
+            lines = f.read().splitlines()
+    except FileNotFoundError:
+        return
+    except OSError as e:
+        log("cannot read %s: %s" % (CRON, e.strerror))
+        return
+    env = dict(os.environ)
+    for raw in lines:
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split(None, 5)
+        m = ASSIGN.match(line)
+        # "NAME=value" sets the environment of the lines after it, as in cron.
+        if m and not (len(parts) == 6 and re.match(r"^[\d*]", parts[0])):
+            v = m.group(2).strip()
+            if len(v) >= 2 and v[0] == v[-1] and v[0] in "'\"":
+                v = v[1:-1]
+            env[m.group(1)] = v
+            continue
+        try:
+            if len(parts) < 6:
+                raise ValueError(line)
+            if not due(parts[:5], t):
+                continue
+        except (ValueError, KeyError, TypeError):
+            if raw not in warned:
+                warned.add(raw)
+                log("skipped a line this scheduler does not understand: %s" % raw)
+            continue
+        cmd = parts[5]
+        log("starting: %s" % cmd)
+        try:
+            out = open(LOG, "a")
+            # Its own session, so a job (and the agent it starts) is not tied to this loop.
+            children.append(subprocess.Popen(["/bin/bash", "-c", cmd], stdin=subprocess.DEVNULL, stdout=out,
+                                             stderr=out, env=env, cwd=os.path.expanduser("~"),
+                                             start_new_session=True))
+            out.close()
+        except OSError as e:
+            log("could not start: %s (%s)" % (cmd, e.strerror))
+
+
+def main():
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    signal.signal(signal.SIGINT, lambda *_: sys.exit(0))
+    warned, children = set(), []
+    log("scheduler started: reading %s every minute, clock %s" % (CRON, time.strftime("%H:%M %Z")))
+    last = int(time.time()) // 60
+    while True:
+        try:
+            with open(BEAT, "w") as f:
+                f.write(time.strftime("%Y-%m-%dT%H:%M:%SZ\n", time.gmtime()))
+        except OSError:
+            pass
+        children[:] = [c for c in children if c.poll() is None]
+        time.sleep(60 - time.time() % 60 + 0.05)
+        now = int(time.time()) // 60
+        if now == last:
+            continue
+        if now - last > 1:
+            log("was asleep for %d minutes; those minutes are not made up" % (now - last - 1))
+        last = now
+        tick(time.localtime(now * 60), warned, children)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--due":
+        # kickoff-cron --due "<five fields>": does this match the current minute? For testing a line.
+        print("yes" if due(sys.argv[2].split(), time.localtime()) else "no")
+    else:
+        main()

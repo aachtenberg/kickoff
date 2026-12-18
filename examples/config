@@ -9,3 +9,31 @@ slack_webhook_file=~/.local/share/kickoffs/slack-webhook-url
 # On a public ntfy server anyone who knows the topic name can read it.
 # ntfy_url=https://ntfy.example.com
 # ntfy_topic=kickoffs
+
+# ---- Which agent runs, and what it may do. See examples/grant.md. ----
+# With none of these set, kickoff starts `claude --bg` in your default mode.
+
+# The agent that runs the session: claude (default), opencode, codex or custom.
+# runner=claude
+
+# For runner=custom: a command line run with `bash -c` in the repo. The prompt is
+# on standard input and its file path is in $KICKOFF_PROMPT_FILE.
+# runner_cmd=my-agent --prompt-file "$KICKOFF_PROMPT_FILE"
+
+# Extra arguments added to the agent's launch command. Split on spaces.
+# runner_args=--model sonnet
+
+# Claude Code only: passed as --permission-mode.
+# permission_mode=dontAsk
+
+# A permissions file in the agent's own format. claude gets it as --settings,
+# opencode as OPENCODE_CONFIG, codex and custom as KICKOFF_GRANT_FILE.
+# grant_file=~/.local/share/kickoffs/grant-claude.json
+
+# ---- The hourly watch (kickoff watch) ----
+
+# A started kickoff with no end after this many hours is reported as quiet.
+# quiet_hours=12
+
+# The watch checks a kickoff this many days before its date.
+# preflight_days=1

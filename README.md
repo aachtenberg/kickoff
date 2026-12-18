@@ -1,113 +1,150 @@
 # kickoff
 
-Start a Claude Code session by itself, once, on or after a date, from cron on your own machine. It tells you when the session starts and when it ends.
+Tell your coding agent "do this on 4 January", and on 4 January it does it: on your own machine, with your own access, and it tells you how it went.
 
 ```
-kickoff add fix-export 2027-01-04 ~/repos/my-app brief.md --at 09:07 --profile my-app --label "#123"
+You:    We can't ship this until the new year. Schedule it for 4 January.
+Agent:  Scheduled 'fix-export' to start on or after 2027-01-04 at 09:07 in ~/repos/my-app.
+        You will get a notice when it starts and when it has finished or needs you.
 ```
 
-On 4 January at 09:07 a background Claude Code session opens in `~/repos/my-app` with your brief, the repo's standing rules and your way of working. You get a notice that it started, and another when it has finished or needs you.
+On the date, cron starts a session of the agent you already use (Claude Code, opencode or Codex) in the repo, with a brief written while the context was fresh. There is no new app to keep open and no new interface to learn.
 
-This is an independent project. It is not made or endorsed by Anthropic; it runs the `claude` command you already have.
+This is an independent project. It is not made or endorsed by any agent's vendor; it runs the commands you already have.
 
 ## Why
 
-- Claude Code's own scheduler lives inside a session and ends with it. It cannot hold a date weeks away.
-- A scheduled agent in the cloud cannot reach what only your machine can: a private network, a cluster, local credentials.
+- An agent's own scheduler lives inside a session or a desktop app, and stops when that closes.
+- A scheduled agent in the cloud cannot reach what only your machine can: a VPN, a tunnel, a database, a mount, a cluster.
+- A ticket with a date still needs someone to remember it.
 
-`kickoff` is about 270 lines of bash around `cron` and `claude --bg`.
+`kickoff` is a few small scripts around `cron` and your agent's command line.
 
-## What it does
+## Set up
 
-`kickoff add` puts one line in your crontab: `kickoff run <name>`, every day at the time you gave.
-
-- Before the date, that does nothing.
-- On or after the date it starts **one** background session (`claude --bg`) in the repo, sends a "started" notice, and removes its own crontab line.
-- If the machine was off that day, it starts the next day it runs.
-- If the launch fails (not logged in, repo missing), you get a "could not start" notice and it tries again the next day.
-- It claims the run before launching, so two runs at the same moment start one session, and a started kickoff never starts twice.
-
-## What the session is told
-
-The prompt is put together from four parts, in this order. `kickoff show <name>` prints it exactly.
-
-| Part | File | What goes in it |
-|---|---|---|
-| The brief | `tasks/<name>.md` | This piece of work: what to read first, what to build, what "done" means |
-| The repo profile | `profiles/<profile>.md` | What is true of this repo every time: tracker, how reviews arrive, whether merging is allowed, how to check a deploy, what must wait for you |
-| The methodology | `methodology.md` | How you work, in any repo: ticket, branch, PR, review, merge, clean up |
-| Closing notice | written by `kickoff` | The two commands the session runs when its turn ends |
-
-Start from the files in [`examples/`](examples/).
-
-## Install
-
-Needs Linux, bash, cron, curl, python3, and a Claude Code CLI that has `--bg`, logged in as the user whose crontab this is.
+Needs Linux, bash, cron, curl, python3, and at least one agent CLI, logged in as the user whose crontab this is.
 
 ```
 git clone https://github.com/aachtenberg/kickoff ~/src/kickoff
 ln -s ~/src/kickoff/bin/kickoff ~/.local/bin/kickoff
-
-mkdir -p ~/.local/share/kickoffs/profiles
-cp ~/src/kickoff/examples/config         ~/.local/share/kickoffs/config
-cp ~/src/kickoff/examples/methodology.md ~/.local/share/kickoffs/methodology.md
-cp ~/src/kickoff/examples/profile.md     ~/.local/share/kickoffs/profiles/my-app.md
-cp ~/src/kickoff/examples/profile.conf   ~/.local/share/kickoffs/profiles/my-app.conf
+cd ~/repos/my-app && kickoff init
 ```
 
-Edit the copies. Everything of yours stays in `~/.local/share/kickoffs` (or `$KICKOFF_HOME`), never in the clone.
+`kickoff init` asks a few questions about the repo (which agent, which tracker, whether it may merge, where notices go) and writes the files for you. It also teaches your agent about kickoff: a skill for Claude Code, or a section in `AGENTS.md` for opencode and Codex. `kickoff init --yes` takes every default without asking.
 
-## Commands
+Then check it:
 
-| Command | What it does |
+```
+kickoff doctor --send-test
+```
+
+## Scheduling work
+
+There are three ways. All end in the same thing: one line in your crontab that starts one session.
+
+**Say it in a session.** "Schedule this for 4 January", or "check the table size again in three weeks and tell me how much it grew". The agent writes the brief, measures any baseline now, and runs `kickoff add`.
+
+**Label a ticket.** With a tracker set up, `kickoff sync` runs every hour and schedules every Plane or Jira item that has the `kickoff` label and a start date, and that you created or are assigned.
+
+**By hand.**
+
+```
+kickoff add fix-export 2027-01-04 brief.md --ticket "#123"
+kickoff add table-growth +3w brief.md --no-methodology --report
+```
+
+The repo is the current directory unless you name one. `--no-methodology --report` is for work that checks something and reports, with no branch or pull request.
+
+## What happens on the date
+
+- Before the date, the crontab line does nothing.
+- On or after it, `kickoff` starts **one** session, sends a "started" notice, and removes its own crontab line.
+- If the machine was off that day, it starts the next day.
+- If the start fails (not logged in, repo missing, folder not trusted), you get a "could not start" notice and it tries again the next day.
+- When the session ends, it sends "finished" or "needs you". With `--report`, the full report is kept in a file and its start is in the notice.
+
+## What the session is told
+
+`kickoff show <name>` prints the prompt exactly. `kickoff show <name> --launch` prints the command and the permissions.
+
+| Part | File | What goes in it |
+|---|---|---|
+| The brief | `tasks/<name>.md` | This piece of work: what to read first, what to build or check, what "done" means |
+| The repo profile | `profiles/<profile>.md` | What is true of this repo every time: tracker, reviews, whether merging is allowed, what must wait for you |
+| The methodology | `methodology.md` | How you work in any repo: ticket, branch, PR, review, merge, clean up. Left out with `--no-methodology` |
+| Closing notice | written by `kickoff` | The commands the session runs when its turn ends |
+
+## Knowing what happened
+
+| Command | What it tells you |
 |---|---|
-| `kickoff add <name> <YYYY-MM-DD> <repo-dir> <brief.md> [--at HH:MM] [--profile P] [--label TEXT]` | Schedule a session. `--at` is this machine's clock, default 09:07. `--label` is what notices call it, such as a ticket number |
-| `kickoff list` | What is waiting and what has started |
-| `kickoff show <name>` | The whole prompt the session will get |
-| `kickoff run <name> --dry-run` | What cron would do right now, without doing it |
-| `kickoff remove <name>` | Unschedule. The brief is kept under `removed/` |
-| `kickoff notify [--profile P] <title> <body> [priority]` | Send a notice now. Also the way to test your setup |
-| `kickoff finished <name> <line>` and `kickoff blocked <name> <line>` | Run by the session itself when its turn ends |
+| `kickoff status [name]` | Every kickoff and its state: waiting, overdue, running, quiet, finished, blocked or exited |
+| `kickoff doctor [name]` | Whether a kickoff can start: cron, crontab lines, the agent and its login, folder trust, the repo, notices |
+| `kickoff watch` | Run hourly by cron. Sends a notice when a session has gone quiet, a kickoff is overdue, or the day-before check finds a problem |
+| `kickoff metrics [--textfile DIR]` | The same facts in Prometheus text format, for the node_exporter textfile collector |
+
+Every change of state is also appended to `events.jsonl`.
+
+"Started" and "could not start" come from `kickoff` and are certain. "Finished" and "needs you" are sent by the session because the prompt asks it to; `watch` is what tells you when a session never sent one. For opencode, Codex and custom runners, `kickoff` also sees the process end and says so.
+
+## Agents
+
+Set `runner` in a profile, or pass `--runner`.
+
+| Runner | Started with | How you follow it |
+|---|---|---|
+| `claude` (default) | `claude --bg` | Attach in the Claude app or with `claude attach` |
+| `opencode` | `opencode run` | `logs/<name>.log` |
+| `codex` | `codex exec` | `logs/<name>.log` |
+| `custom` | your `runner_cmd`, with the prompt on standard input | `logs/<name>.log` |
+
+## Permissions
+
+A session started this way acts with your account and nobody is watching it. Read this part before you schedule anything.
+
+- **What the machine allows is the real limit.** Run kickoff as a user, or in a container, that can reach only what the work needs. See [`container/`](container/): there, the mounts and networks you list are the grant.
+- **Then the agent's own rules.** `grant_file` in a profile names a permissions file in the agent's own format, and `permission_mode` sets Claude Code's mode. See [`examples/grant.md`](examples/grant.md). Without them, a session starts with your default. Do not make "bypass permissions" your default for the sake of this tool.
+- **The prompt is not a lock.** "Stop at a green PR unless the profile allows merging" is text. Your permissions and branch protection are what stop an unwanted merge.
+- **Your files here are instructions carried out with your authority.** Keep `$KICKOFF_HOME` writable by you alone.
+- **So is a labelled ticket.** `kickoff sync` only takes items you created or are assigned, and will not run without `tracker_user`. Anyone who can assign you a ticket and label it can still start work, so keep the label for trackers you trust.
+- **Read the prompt before the date.** `kickoff show <name>`.
+- **Secrets stay in files** at mode 600. They are never logged or put on a command line.
+- **The crontab is handled carefully.** `kickoff` adds one line and later removes exactly that line. It will not write a crontab it could not read, and it checks the result.
 
 ## Notices
 
-A notice goes to Slack if `slack_webhook_file` names a file holding an incoming-webhook URL and Slack accepts the post. Otherwise it goes to [ntfy](https://ntfy.sh) if `ntfy_url` and `ntfy_topic` are set. With neither, it is written to `kickoff.log` only.
+A notice goes to Slack if `slack_webhook_file` names a file holding an incoming-webhook URL and Slack accepts the post. Otherwise it goes to [ntfy](https://ntfy.sh) if `ntfy_url` and `ntfy_topic` are set. With neither, it is written to `kickoff.log` only. `kickoff init` sets this up.
 
-Set these in `config`, and override them per repo in `profiles/<profile>.conf`.
+## All commands
 
-```
-echo 'https://hooks.slack.com/services/...' > ~/.local/share/kickoffs/slack-webhook-url
-kickoff notify "Test" "If you can read this, notices work."
-```
-
-That prints `sent (Slack)`, `sent (ntfy)` or `not sent`.
-
-Two of the four notices come from `kickoff` itself and are certain: "started" and "could not start". The other two, "finished" and "needs you", are sent by the session because the prompt asks it to. A session that crashes or ignores the request sends nothing.
-
-## Safety
-
-A session started this way acts with your account and your permissions, and nobody is watching it. Read this part before you schedule anything.
-
-- **The permission mode is the real limit.** The session starts in whatever mode is your Claude Code default. Do not make "bypass permissions" your default for the sake of this tool.
-- **"Merging is off unless the profile allows it" is an instruction, not a lock.** The example methodology tells the session to stop at a green PR unless the profile says it may merge. That is text in a prompt. What actually stops an unwanted merge is your permission mode and your branch protection.
-- **Your files here are instructions carried out with your authority.** Anyone who can write to `$KICKOFF_HOME` can tell a future session what to do. Keep it writable by you alone.
-- **Read the prompt before the date.** `kickoff show <name>` prints all of it.
-- **The webhook URL is a secret.** It is read from a file kept at mode 600, passed to `curl` on standard input so it stays out of the process list, and never logged.
-- **The crontab is handled carefully.** `kickoff` adds one line and later removes exactly that line. It will not write a crontab it could not read, and it checks the result after writing.
+| Command | What it does |
+|---|---|
+| `kickoff init [repo-dir] [--yes]` | Set a repo up |
+| `kickoff add <name> <date> [<repo-dir>] <brief.md> [options]` | Schedule a session. The date is `YYYY-MM-DD`, `+Nd` or `+Nw`. Options: `--at HH:MM`, `--profile P`, `--label TEXT`, `--ticket TEXT`, `--runner R`, `--no-methodology`, `--report` |
+| `kickoff list`, `kickoff status [name]` | What is waiting and what has happened |
+| `kickoff show <name> [--launch]` | The prompt, or the command and permissions |
+| `kickoff run <name> --dry-run` | What cron would do right now, without doing it |
+| `kickoff remove <name>` | Unschedule. Its files are kept under `removed/` |
+| `kickoff sync [--dry-run]` | Schedule labelled tracker items |
+| `kickoff doctor`, `kickoff watch`, `kickoff metrics` | See "Knowing what happened" |
+| `kickoff cron-install <watch\|sync>`, `kickoff cron-uninstall <watch\|sync>` | The hourly lines. `init` adds them for you |
+| `kickoff notify [--profile P] <title> <body> [priority]` | Send a notice now |
+| `kickoff finished <name> <line>`, `kickoff blocked <name> <line>` | Run by the session itself when its turn ends |
 
 ## Files
 
-In `$KICKOFF_HOME`, default `~/.local/share/kickoffs`:
+In `$KICKOFF_HOME`, default `~/.local/share/kickoffs`. You rarely need to edit these; `init` writes them. The settings are described in [`examples/config`](examples/config) and [`examples/profile.conf`](examples/profile.conf).
 
 ```
-config                  slack_webhook_file, ntfy_url, ntfy_topic
-methodology.md          added to every prompt
-profiles/<p>.md         added to the prompts of kickoffs with --profile <p>
-profiles/<p>.conf       overrides of config, and title_prefix
-tasks/<name>.md         the brief (a copy of the file you gave)
-tasks/<name>.conf       date, time, repo, profile, label
-state/<name>.done       written when the session has started; delete it to allow another start
-removed/                briefs of kickoffs you removed
+config                  where notices go, and defaults for every repo
+methodology.md          added to every prompt unless a kickoff says no
+profiles/<p>.md         what is true of one repo; added to its prompts
+profiles/<p>.conf       the repo's folder, agent, permissions, tracker
+tasks/<name>.md, .conf  the brief, and its date, time, repo and options
+state/                  what has started, ended, gone quiet
+logs/, reports/         output of non-Claude runs; long reports
+events.jsonl            every change of state
+removed/                kickoffs you removed
 kickoff.log
 ```
 
@@ -115,17 +152,19 @@ kickoff.log
 
 - Linux only as written: it uses GNU `readlink -f` and `date -d`.
 - One start per kickoff. It does not repeat.
-- The time is the machine's clock and time zone.
-- cron must be running, and the Claude Code login must still be valid on the day.
+- The time is the machine's clock and time zone, and the machine must be on.
+- The agent's login must still be valid on the day. `kickoff doctor` shows what it can about that.
+- Claude Code will not start in a folder you have never opened with it. `kickoff doctor` checks this.
 - Paths with spaces are refused.
+- Not yet tried for real: the Codex runner, `kickoff sync` against a live Plane or Jira, and an agent's login inside the container.
 
 ## Tests
 
 ```
-tests/run.sh
+tests/run.sh && tests/init.sh && tests/sync.sh && tests/status.sh && tests/container.sh
 ```
 
-Nothing real is touched: a scratch home, a fake `claude`, a fake `crontab` kept in a file, and local stand-ins for Slack and ntfy.
+Nothing real is touched: a scratch home, fake agents, a fake `crontab` kept in a file, and local stand-ins for Slack, ntfy, Plane and Jira. The container test needs Docker and skips without it.
 
 ## Licence
 

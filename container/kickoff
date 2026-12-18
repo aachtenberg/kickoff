@@ -1,0 +1,40 @@
+#!/bin/bash
+# kickoff, typed on the host, run inside the kickoff container.
+#   container/kickoff list
+#   container/kickoff add fix-export 2027-01-04 ~/repos/my-app brief.md --at 09:07
+#   container/kickoff shell        a shell inside, for logging the agent in or looking around
+# A brief (or any other file you name) that exists here is copied in first, so
+# it does not have to be in a mounted directory. If the directory you are in is
+# mounted at the same path inside, the command runs there.
+#
+# It uses compose.yml next to this script. Other setups:
+#   KICKOFF_COMPOSE_FILE=/path/compose.yml  KICKOFF_SERVICE=kickoff  KICKOFF_DOCKER=docker
+set -u
+HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+FILE="${KICKOFF_COMPOSE_FILE:-$HERE/compose.yml}"
+SVC="${KICKOFF_SERVICE:-kickoff}"
+DOCKER="${KICKOFF_DOCKER:-docker}"
+die() { echo "kickoff (container): $*" >&2; exit 1; }
+
+command -v "$DOCKER" >/dev/null 2>&1 || die "docker is not installed, or not on your PATH."
+[ -r "$FILE" ] || die "no $FILE. Copy compose.example.yml to compose.yml and change the marked lines."
+dc() { "$DOCKER" compose -f "$FILE" "$@"; }
+[ -n "$(dc ps -q --status running "$SVC" 2>/dev/null)" ] || die "the container is not running. Start it:  docker compose -f $FILE up -d --build"
+
+tty=(-T); [ -t 0 ] && [ -t 1 ] && tty=()
+if [ "${1:-}" = shell ]; then exec "$DOCKER" compose -f "$FILE" exec "$SVC" bash; fi
+
+args=("$@")
+if [ "${1:-}" = add ]; then
+  for i in "${!args[@]}"; do
+    a="${args[$i]}"
+    [ "$i" -gt 0 ] && [[ "$a" != -* ]] && [ -f "$a" ] && [ -r "$a" ] || continue
+    # Copy the file in on standard input; its path here means nothing inside.
+    in=$(dc exec -T "$SVC" sh -c 'mkdir -p /tmp/kickoff-in && f=$(mktemp /tmp/kickoff-in/XXXXXXXX) && cat > "$f" && echo "$f"' < "$a") \
+      && [ -n "$in" ] || die "could not copy $a into the container."
+    args[$i]="$in"
+  done
+fi
+# shellcheck disable=SC2016  # $1 and $@ are for the shell inside
+exec "$DOCKER" compose -f "$FILE" exec ${tty[@]+"${tty[@]}"} "$SVC" \
+  sh -c 'cd "$1" 2>/dev/null; shift; exec kickoff "$@"' sh "$PWD" ${args[@]+"${args[@]}"}

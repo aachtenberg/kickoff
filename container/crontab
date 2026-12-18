@@ -1,0 +1,24 @@
+#!/bin/bash
+# `crontab` for the kickoff container. The crontab is one file on the volume
+# ($KICKOFF_CRON_FILE, default /data/crontab), read every minute by kickoff-cron.
+# It takes the same calls kickoff makes of the real one: -l to print, - to
+# replace from standard input, plus a file name to replace from a file and -r
+# to remove.
+set -u
+f="${KICKOFF_CRON_FILE:-/data/crontab}"
+put() {  # replace in one step, so the scheduler never reads half a file
+  local tmp; tmp=$(mktemp "$f.XXXXXX") || { echo "crontab: cannot write next to $f" >&2; exit 1; }
+  if cat "$@" > "$tmp" && chmod 600 "$tmp" && mv "$tmp" "$f"; then return 0; fi
+  rm -f "$tmp"; echo "crontab: could not write $f" >&2; exit 1
+}
+case "${1:-}" in
+  -l) [ -e "$f" ] || { echo "no crontab for $(id -un)" >&2; exit 1; }
+      cat "$f" || exit 1;;
+  -)  put;;
+  -r) rm -f "$f";;
+  -e) echo "crontab: there is no editor here. Do this instead:" >&2
+      echo "  crontab -l > /tmp/c; change /tmp/c; crontab /tmp/c" >&2; exit 1;;
+  ""|-*) echo "usage: crontab -l | crontab - | crontab <file> | crontab -r" >&2; exit 2;;
+  *)  [ -r "$1" ] || { echo "crontab: cannot read $1" >&2; exit 1; }
+      put "$1";;
+esac

@@ -1,0 +1,71 @@
+# kickoff in a container. Copy this file to compose.yml and change the lines
+# marked CHANGE. Then, from this directory:
+#   docker compose up -d --build
+#
+# Everything listed under "volumes" and "env_file" is what a scheduled session
+# can reach. Leave out what it does not need.
+services:
+  kickoff:
+    build:
+      context: ..
+      dockerfile: container/Dockerfile
+      args:
+        UID: "1000"          # CHANGE to your own: id -u
+        GID: "1000"          # CHANGE to your own: id -g
+        AGENTS: "claude"     # "claude", "opencode", "claude opencode", or "" for none
+        # EXTRA_PACKAGES: "postgresql-client jq"   # Debian packages the sessions need
+    image: kickoff:local
+    restart: unless-stopped
+    environment:
+      TZ: America/Toronto    # CHANGE: --at times are read in this time zone
+    # Secrets, one file each, kept at mode 600 (chmod 600 agent.env db.env):
+    #   agent.env  the agent's login token. See README.md, "The agent's login".
+    #   db.env     database credentials for a role with only the rights the
+    #              sessions need, as PGHOST=..., PGUSER=..., PGPASSWORD=... lines.
+    # env_file:
+    #   - ./agent.env
+    #   - ./db.env
+    volumes:
+      # kickoff's files, the crontab and the agent's own files. Keeps schedules over a restart.
+      - kickoff-data:/data
+
+      # CHANGE: the repo the sessions work in, at the same path as on this
+      # machine, so the paths you type are right inside too. One line per repo.
+      - /home/you/repos/my-app:/home/you/repos/my-app
+
+      # Git identity and SSH key for pushing, read-only. Prefer a deploy key
+      # that can only reach this repo over your personal key.
+      # - ~/.gitconfig:/home/kickoff/.gitconfig:ro
+      # - ~/.ssh/my-app-deploy-key:/home/kickoff/.ssh/id_ed25519:ro
+      # - ~/.ssh/known_hosts:/home/kickoff/.ssh/known_hosts:ro
+
+      # A kubeconfig, read-only. Make one for a service account bound to a
+      # role that can do only what the sessions should do, not your admin one.
+      # (Add kubectl to the image: see README.md, "Tools the sessions need".)
+      # - ~/.kube/kickoff-scoped.yaml:/home/kickoff/.kube/config:ro
+
+      # A share already mounted on this machine. Add :ro if sessions only read it.
+      # - /mnt/nas/exports:/mnt/nas/exports:ro
+      # Or let Docker mount the NFS share itself (see "volumes" at the bottom).
+      # - nas-exports:/mnt/nas/exports:ro
+
+    # A service that listens only on this machine's own 127.0.0.1 is reached
+    # from inside as host.docker.internal with this line.
+    # extra_hosts:
+    #   - "host.docker.internal:host-gateway"
+
+    # No extra rights: not privileged, no Docker socket, no added capabilities,
+    # and nothing inside can become root.
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  kickoff-data:
+  # nas-exports:
+  #   driver: local
+  #   driver_opts:
+  #     type: nfs
+  #     o: "addr=192.168.1.10,ro,nfsvers=4"
+  #     device: ":/exports"

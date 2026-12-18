@@ -1,0 +1,7 @@
+# Only bin/, examples/ and three files of container/ go into the image.
+*
+!bin
+!examples
+!container/crontab
+!container/kickoff-cron
+!container/entrypoint.sh

@@ -14,6 +14,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Lint
-        run: shellcheck -S warning bin/kickoff tests/run.sh
+        run: shellcheck -S warning bin/kickoff bin/kickoff-init bin/kickoff-status tests/*.sh container/entrypoint.sh container/crontab container/kickoff
       - name: Tests
-        run: tests/run.sh
+        run: |
+          tests/run.sh
+          tests/init.sh
+          tests/sync.sh
+          tests/status.sh
+      - name: Container test
+        run: tests/container.sh
