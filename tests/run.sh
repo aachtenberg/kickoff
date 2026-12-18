@@ -53,10 +53,12 @@ mkdir -p "$KICKOFF_HOME/profiles" "$T/repo" "$T/repo2"
 launches() { [ -e "$T/claude.log" ] && grep -c launch "$T/claude.log" || echo 0; }
 lastargs() { cat "$(ls -t "$T"/claude.log.args.* | head -1)"; }
 reset()   { rm -rf "$KICKOFF_HOME"/{tasks,state,removed,logs,reports,kickoff.log,events.jsonl} "$T"/claude.log* "$T/cron.txt" "$T"/got.* "$T"/agent.*; }
-# A supervised run goes on after `kickoff run` returns: wait (up to 10 s) for what it leaves.
-wait_for() { local i; for i in $(seq 100); do eval "$1" && return 0; sleep 0.1; done; return 1; }
-# ...and for its supervisor to be gone, so nothing of it lands in the next test.
-settled() { wait_for "! pgrep -f '_supervise $1\$' >/dev/null"; }
+# A supervised run goes on after `kickoff run` returns: wait (up to 30 s) for what it leaves.
+wait_for() { local i; for i in $(seq 300); do eval "$1" && return 0; sleep 0.1; done; return 1; }
+# ...and for its supervisor to be gone, so nothing of it lands in the next test. This reads /proc
+# and not pgrep, which a small image does not have; without it the wait ended at once and the
+# checks raced the supervisor. [_] keeps the grep from finding its own command line.
+settled() { wait_for "! cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\\0' ' ' | grep -q -- '[_]supervise $1 '"; }
 ended()   { cat "$KICKOFF_HOME/state/$1.ended" 2>/dev/null | cut -d' ' -f2; }
 events()  { python3 -c 'import json, sys; print(" ".join(e["event"] for e in map(json.loads, open(sys.argv[1])) if e["name"] == sys.argv[2]))' "$KICKOFF_HOME/events.jsonl" "$1"; }
 ev()      { python3 -c 'import json, sys; print([e for e in map(json.loads, open(sys.argv[1])) if e["event"] == sys.argv[2]][-1].get(sys.argv[3], "<none>"))' "$KICKOFF_HOME/events.jsonl" "$@"; }
