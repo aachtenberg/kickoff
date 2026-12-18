@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 430" width="940" height="430" role="img" aria-label="What kickoff watch checks each hour">
+<title>What kickoff watch checks each hour</title>
+<style>text{font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#1f2328}.t{font-size:14px;font-weight:600}.s{font-size:12px;fill:#57606a}.l{font-size:12px;fill:#57606a}.h{paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round}.b{fill:#f6f8fa;stroke:#8c959f}.a{fill:#ddf4ff;stroke:#0969da}.g{fill:#dafbe1;stroke:#1a7f37}.w{fill:#fff8c5;stroke:#9a6700}.f{fill:none;stroke:#8c959f;stroke-dasharray:5 4}.n{fill:#fff;stroke:#8c959f}.ln{stroke:#57606a;stroke-width:1.4;fill:none}.d{stroke-dasharray:5 4}</style>
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#57606a"/></marker></defs>
+<rect width="940" height="430" rx="12" fill="#fff"/>
+<rect class="a" x="20" y="170" width="150" height="60" rx="8"/>
+<text class="t" x="95" y="197" text-anchor="middle">kickoff watch</text>
+<text class="s" x="95" y="214" text-anchor="middle">every hour</text>
+<path class="ln" d="M170 200 L230 58" marker-end="url(#ar)"/>
+<rect class="b" x="230" y="30" width="380" height="56" rx="28"/>
+<text class="t" x="420" y="63" text-anchor="middle">Started, no report for quiet_hours?</text>
+<path class="ln" d="M610 58 L690 58" marker-end="url(#ar)"/>
+<text class="l h" x="650" y="51" text-anchor="middle">yes</text>
+<rect class="w" x="690" y="30" width="230" height="56" rx="8"/>
+<text class="t" x="805" y="55" text-anchor="middle">Notice</text>
+<text class="s" x="805" y="72" text-anchor="middle">went quiet</text>
+<path class="ln" d="M170 200 L230 148" marker-end="url(#ar)"/>
+<rect class="b" x="230" y="120" width="380" height="56" rx="28"/>
+<text class="t" x="420" y="153" text-anchor="middle">Supervised run: process gone, no report?</text>
+<path class="ln" d="M610 148 L690 148" marker-end="url(#ar)"/>
+<text class="l h" x="650" y="141" text-anchor="middle">yes</text>
+<rect class="w" x="690" y="120" width="230" height="56" rx="8"/>
+<text class="t" x="805" y="145" text-anchor="middle">Notice</text>
+<text class="s" x="805" y="162" text-anchor="middle">stopped without reporting</text>
+<path class="ln" d="M170 200 L230 238" marker-end="url(#ar)"/>
+<rect class="b" x="230" y="210" width="380" height="56" rx="28"/>
+<text class="t" x="420" y="243" text-anchor="middle">A day past its date, and not started?</text>
+<path class="ln" d="M610 238 L690 238" marker-end="url(#ar)"/>
+<text class="l h" x="650" y="231" text-anchor="middle">yes</text>
+<rect class="w" x="690" y="210" width="230" height="56" rx="8"/>
+<text class="t" x="805" y="235" text-anchor="middle">Notice</text>
+<text class="s" x="805" y="252" text-anchor="middle">has not started</text>
+<path class="ln" d="M170 200 L230 328" marker-end="url(#ar)"/>
+<rect class="b" x="230" y="300" width="380" height="56" rx="28"/>
+<text class="t" x="420" y="333" text-anchor="middle">Starts within preflight_days, cannot start?</text>
+<path class="ln" d="M610 328 L690 328" marker-end="url(#ar)"/>
+<text class="l h" x="650" y="321" text-anchor="middle">yes</text>
+<rect class="w" x="690" y="300" width="230" height="56" rx="8"/>
+<text class="t" x="805" y="325" text-anchor="middle">Notice</text>
+<text class="s" x="805" y="342" text-anchor="middle">is not ready</text>
+<text class="s" x="470" y="408" text-anchor="middle">Each notice is sent once per kickoff. watch also writes a heartbeat, state/watch.last.</text>
+</svg>

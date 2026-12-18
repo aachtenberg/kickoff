@@ -8,6 +8,8 @@ Agent:  Scheduled 'fix-export' to start on or after 2027-01-04 at 09:07 in ~/rep
         You will get a notice when it starts and when it has finished or needs you.
 ```
 
+![The parts of kickoff: three ways in, one local run, notices out](docs/img/parts.svg)
+
 On the date, cron starts a session of the agent you already use (Claude Code, opencode or Codex) in the repo, with a brief written while the context was fresh. There is no new app to keep open and no new interface to learn.
 
 This is an independent project. It is not made or endorsed by any agent's vendor; it runs the commands you already have.
@@ -147,6 +149,10 @@ events.jsonl            every change of state
 removed/                kickoffs you removed
 kickoff.log
 ```
+
+## More
+
+The [documentation](docs/README.md) covers how it works, scheduling, trackers, permissions, and watching and fixing, with diagrams.
 
 ## Limits
 

@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-label="What happens when cron runs a kickoff">
+<title>What happens when cron runs a kickoff</title>
+<style>text{font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#1f2328}.t{font-size:14px;font-weight:600}.s{font-size:12px;fill:#57606a}.l{font-size:12px;fill:#57606a}.h{paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round}.b{fill:#f6f8fa;stroke:#8c959f}.a{fill:#ddf4ff;stroke:#0969da}.g{fill:#dafbe1;stroke:#1a7f37}.w{fill:#fff8c5;stroke:#9a6700}.f{fill:none;stroke:#8c959f;stroke-dasharray:5 4}.n{fill:#fff;stroke:#8c959f}.ln{stroke:#57606a;stroke-width:1.4;fill:none}.d{stroke-dasharray:5 4}</style>
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#57606a"/></marker></defs>
+<rect width="900" height="520" rx="12" fill="#fff"/>
+<path class="ln d" d="M100 60 L100 500"/>
+<rect class="b" x="20" y="20" width="160" height="40" rx="8"/>
+<text class="t" x="100" y="45" text-anchor="middle">cron</text>
+<path class="ln d" d="M330 60 L330 500"/>
+<rect class="b" x="250" y="20" width="160" height="40" rx="8"/>
+<text class="t" x="330" y="45" text-anchor="middle">kickoff</text>
+<path class="ln d" d="M570 60 L570 500"/>
+<rect class="a" x="490" y="20" width="160" height="40" rx="8"/>
+<text class="t" x="570" y="45" text-anchor="middle">Agent CLI</text>
+<path class="ln d" d="M800 60 L800 500"/>
+<rect class="b" x="720" y="20" width="160" height="40" rx="8"/>
+<text class="t" x="800" y="45" text-anchor="middle">You (Slack or ntfy)</text>
+<path class="ln" d="M100 95 L330 95" marker-end="url(#ar)"/>
+<text class="l h" x="215" y="88" text-anchor="middle">kickoff run fix-export, every day</text>
+<rect class="f" x="30" y="112" width="840" height="50" rx="10"/>
+<text class="t" x="44" y="134" text-anchor="start"></text>
+<text class="s" x="856" y="130" text-anchor="end">Before the date, or already started</text>
+<path class="ln d" d="M330 150 L100 150" marker-end="url(#ar)"/>
+<text class="l h" x="215" y="143" text-anchor="middle">nothing to do</text>
+<rect class="f" x="30" y="172" width="840" height="336" rx="10"/>
+<text class="t" x="44" y="194" text-anchor="start"></text>
+<text class="s" x="856" y="190" text-anchor="end">On or after the date</text>
+<rect class="n" x="340" y="202" width="120" height="26" rx="4"/>
+<text class="s" x="400" y="219" text-anchor="middle">claims the run</text>
+<path class="ln" d="M330 258 L570 258" marker-end="url(#ar)"/>
+<text class="l h" x="450" y="251" text-anchor="middle">starts a session in the repo, with the prompt</text>
+<path class="ln" d="M330 292 L800 292" marker-end="url(#ar)"/>
+<text class="l h" x="565" y="285" text-anchor="middle">started</text>
+<path class="ln" d="M330 326 L100 326" marker-end="url(#ar)"/>
+<text class="l h" x="215" y="319" text-anchor="middle">removes its own crontab line</text>
+<rect class="n" x="580" y="340" width="200" height="26" rx="4"/>
+<text class="s" x="680" y="357" text-anchor="middle">does the work, with your access</text>
+<path class="ln" d="M570 396 L330 396" marker-end="url(#ar)"/>
+<text class="l h" x="450" y="389" text-anchor="middle">kickoff finished … or kickoff blocked …</text>
+<path class="ln" d="M330 430 L800 430" marker-end="url(#ar)"/>
+<text class="l h" x="565" y="423" text-anchor="middle">finished, or needs you</text>
+<path class="ln d" d="M40 452 L860 452"/>
+<text class="s" x="856" y="470" text-anchor="end">If the start fails</text>
+<path class="ln" d="M330 490 L800 490" marker-end="url(#ar)"/>
+<text class="l h" x="565" y="483" text-anchor="middle">could not start; it tries again tomorrow</text>
+</svg>
