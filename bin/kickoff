@@ -1,0 +1,274 @@
+#!/bin/bash
+# kickoff: start a Claude Code session by itself, once, on or after a date,
+# and say so when it starts and when it ends.
+#
+# cron calls `kickoff run <name>` every day. Before the date that does nothing.
+# On or after it, it starts one background session (`claude --bg`) in the
+# task's repo with a prompt put together from the task's brief, the repo's
+# profile and the shared methodology, sends a notice, and takes its own line
+# out of the crontab. A launch that fails is tried again the next day.
+#
+# Everything personal lives in $KICKOFF_HOME (default ~/.local/share/kickoffs):
+#   config                 key=value: slack_webhook_file, ntfy_url, ntfy_topic
+#   methodology.md         how to work; added to every prompt
+#   profiles/<p>.md        what is true of one repo; added to its prompts
+#   profiles/<p>.conf      key=value overrides of config, plus title_prefix
+#   tasks/<name>.md        the brief
+#   tasks/<name>.conf      date, at, repo, profile, label, created
+#   state/<name>.done      written when the session has started
+#   kickoff.log
+set -u
+SELF="$(readlink -f "${BASH_SOURCE[0]}")"
+DEFAULT_KH="$HOME/.local/share/kickoffs"
+KH="${KICKOFF_HOME:-$DEFAULT_KH}"
+CLAUDE="${KICKOFF_CLAUDE:-claude}"
+CRONTAB="${KICKOFF_CRONTAB:-crontab}"
+TODAY="${KICKOFF_TODAY:-$(date +%F)}"
+NAME_RE='^[a-z0-9][a-z0-9._-]*$'
+
+die() { echo "kickoff: $*" >&2; exit 1; }
+log() { mkdir -p "$KH"; echo "$(date -u +%FT%TZ) $*" >> "$KH/kickoff.log"; }
+
+# The command cron runs. Prefer a stable link on PATH to the file's real place.
+cron_cmd() {
+  local link="$HOME/.local/bin/kickoff" cmd="$SELF"
+  [ "$(readlink -f "$link" 2>/dev/null)" = "$SELF" ] && cmd="$link"
+  [ "$KH" = "$DEFAULT_KH" ] || cmd="KICKOFF_HOME=$KH $cmd"
+  printf '%s' "$cmd"
+}
+
+# Value of <key> in a key=value file. Empty if absent. One pair of quotes is dropped.
+conf() {
+  [ -r "$1" ] || return 0
+  awk -v k="$2" '$0 !~ /^[ \t]*#/ { i = index($0, "="); if (i && substr($0, 1, i - 1) == k) {
+      v = substr($0, i + 1); if (v ~ /^".*"$/ || v ~ /^\x27.*\x27$/) v = substr(v, 2, length(v) - 2); print v; exit } }' "$1"
+}
+# A setting: the profile's value if it has one, else the one in config.
+setting() {
+  local v=""
+  [ -n "$1" ] && v=$(conf "$KH/profiles/$1.conf" "$2")
+  [ -n "$v" ] || v=$(conf "$KH/config" "$2")
+  printf '%s' "${v/#\~/$HOME}"
+}
+task() { conf "$KH/tasks/$1.conf" "$2"; }
+need_task() { [ -r "$KH/tasks/$1.conf" ] || die "no kickoff named '$1' (see: kickoff list)"; }
+
+# ---- notices ----------------------------------------------------------------
+# Slack if a webhook is configured and accepts the post, else ntfy if that is
+# configured, else the log only. Never fails the caller.
+send_notice() {  # profile title body [priority 1-5]
+  local profile="$1" title="$2" body="$3" prio="${4:-3}" file hook payload code url topic
+  file=$(setting "$profile" slack_webhook_file)
+  if [ -n "$file" ] && [ -s "$file" ]; then
+    chmod 600 "$file" 2>/dev/null
+    # The URL is the first word of the file; anything after it is ignored.
+    hook=$(awk 'NF {print $1; exit}' "$file" | tr -d '\r"\047')
+    if [[ "$hook" =~ ^https://hooks\.slack\.com/services/[A-Z0-9]+/[A-Z0-9]+/[A-Za-z0-9]+$ ]] || [ -n "${KICKOFF_TEST_ANY_WEBHOOK:-}" ]; then
+      payload=$(TITLE="$title" BODY="$body" PRIO="$prio" python3 -c '
+import json, os
+esc = lambda s: s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+mark = ":warning: " if os.environ["PRIO"] >= "4" else ""
+print(json.dumps({"text": mark + "*" + esc(os.environ["TITLE"]) + "*\n" + esc(os.environ["BODY"])}))')
+      # The URL goes to curl on stdin, not on the command line, so it stays out of ps.
+      code=$(printf 'url = "%s"\n' "$hook" | curl -s -m 20 -o /dev/null -w '%{http_code}' \
+        -H 'Content-Type: application/json' --data-binary "$payload" -K - 2>/dev/null) || code=000
+      log "notice [slack $code]: $title"
+      [ "$code" = 200 ] && { echo "sent (Slack)"; return 0; }
+    else
+      log "notice [slack: $file does not hold a webhook URL]: $title"
+    fi
+  fi
+  url=$(setting "$profile" ntfy_url); topic=$(setting "$profile" ntfy_topic)
+  if [ -n "$url" ] && [ -n "$topic" ]; then
+    code=$(curl -s -m 20 -o /dev/null -w '%{http_code}' -H "Title: $title" -H "Priority: $prio" -H "Tags: robot" \
+      --data-binary "$body" "${url%/}/$topic" 2>/dev/null) || code=000
+    log "notice [ntfy $code]: $title"
+    [ "$code" = 200 ] && { echo "sent (ntfy)"; return 0; }
+  fi
+  log "notice [not sent]: $title"
+  echo "not sent (nothing configured, or every route refused; see $KH/kickoff.log)"
+  return 0
+}
+# "Docs kickoff" when the profile sets title_prefix=Docs, else "Kickoff".
+kind() { local p; p=$(setting "$1" title_prefix); [ -n "$p" ] && printf '%s kickoff' "$p" || printf 'Kickoff'; }
+label() { local l; l=$(task "$1" label); printf '%s' "${l:-$1}"; }
+
+# ---- the prompt -------------------------------------------------------------
+compose() {  # name
+  local name="$1" profile repo date created cmd
+  profile=$(task "$name" profile); repo=$(task "$name" repo); date=$(task "$name" date); created=$(task "$name" created)
+  cmd="$HOME/.local/bin/kickoff"; [ "$(readlink -f "$cmd" 2>/dev/null)" = "$SELF" ] || cmd="$SELF"
+  [ "$KH" = "$DEFAULT_KH" ] || cmd="KICKOFF_HOME=$KH $cmd"
+  cat <<EOF
+Scheduled kickoff: $(label "$name"). On ${created:-an earlier date} the user set this work to start by itself on or after $date, on this machine ($(hostname)), in $repo, and to run through their methodology below to the end. They may not be at the keyboard: do not wait for them.
+
+EOF
+  cat "$KH/tasks/$name.md"
+  if [ -n "$profile" ] && [ -r "$KH/profiles/$profile.md" ]; then echo; cat "$KH/profiles/$profile.md"; fi
+  if [ -r "$KH/methodology.md" ]; then echo; cat "$KH/methodology.md"; fi
+  cat <<EOF
+
+Notices. A "started" notice has already been sent for you. Send one more when your turn ends, whichever way it ends: one plain-text line, under about 300 characters.
+- finished:       $cmd finished $name "what is merged and live; what is waiting on the user"
+- need the user:  $cmd blocked $name "the one question, and what is done so far"
+If you have the PushNotification tool, send the same line through it as well.
+EOF
+}
+
+# ---- crontab ----------------------------------------------------------------
+# Print the crontab. An empty or absent crontab is fine; anything else that
+# stops us reading it is an error, because writing back a guess would lose lines.
+cron_read() {
+  local out err rc
+  err=$(mktemp); out=$("$CRONTAB" -l 2>"$err"); rc=$?
+  if [ $rc -ne 0 ] && ! grep -qi 'no crontab' "$err"; then rm -f "$err"; return 1; fi
+  rm -f "$err"; [ $rc -eq 0 ] && [ -n "$out" ] && printf '%s\n' "$out"
+  return 0
+}
+# Lines that are this kickoff's: they end in "<...>kickoff run <name>".
+cron_is_ours='{ n = NF; if (n >= 3 && $n == name && $(n-1) == "run" && $(n-2) ~ /(^|\/)kickoff$/) ours = 1; else ours = 0 }'
+cron_has() { cron_read | awk -v name="$1" "$cron_is_ours"' ours { f = 1 } END { exit !f }'; }
+cron_install() { if [ -n "$1" ]; then printf '%s\n' "$1" | "$CRONTAB" -; else printf '' | "$CRONTAB" -; fi; }
+cron_add() {  # name minute hour
+  local cur new line check
+  cur=$(cron_read) || { echo "cannot read the crontab" >&2; return 1; }
+  line="$2 $3 * * * $(cron_cmd) run $1"
+  if [ -n "$cur" ]; then new="$cur"$'\n'"$line"; else new="$line"; fi
+  cron_install "$new" || { echo "could not write the crontab" >&2; return 1; }
+  # Every line that was there must still be there, plus ours.
+  check=$(cron_read) || return 1
+  if [ "$check" != "$new" ]; then cron_install "$cur"; echo "crontab did not take the change; put back as it was" >&2; return 1; fi
+}
+cron_remove() {  # name; removes exactly one line or leaves the crontab alone
+  local cur new n_cur n_new
+  cur=$(cron_read) || { log "$1: cannot read the crontab; its line is left in place (harmless)"; return 1; }
+  [ -n "$cur" ] || return 0
+  new=$(printf '%s\n' "$cur" | awk -v name="$1" "$cron_is_ours"' !ours')
+  n_cur=$(printf '%s\n' "$cur" | grep -c ''); n_new=0; [ -n "$new" ] && n_new=$(printf '%s\n' "$new" | grep -c '')
+  [ "$n_new" -eq "$n_cur" ] && return 0
+  if [ "$n_new" -ne $((n_cur - 1)) ]; then log "$1: crontab not as expected ($n_cur -> $n_new lines); left alone"; return 1; fi
+  cron_install "$new" && log "$1: crontab line removed"
+}
+
+# ---- commands ---------------------------------------------------------------
+cmd_add() {
+  local at="09:07" profile="" lbl="" args=()
+  while [ $# -gt 0 ]; do case "$1" in
+    --at) at="${2:-}"; shift 2;; --profile) profile="${2:-}"; shift 2;; --label) lbl="${2:-}"; shift 2;;
+    -*) die "unknown option $1";; *) args+=("$1"); shift;; esac; done
+  [ ${#args[@]} -eq 4 ] || die "usage: kickoff add <name> <YYYY-MM-DD> <repo-dir> <brief.md> [--at HH:MM] [--profile P] [--label TEXT]"
+  local name="${args[0]}" date="${args[1]}" repo="${args[2]}" brief="${args[3]}" h m
+  [[ "$name" =~ $NAME_RE ]] || die "name must be lower-case letters, digits, dot, dash or underscore: '$name'"
+  [[ "$date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && [ "$(date -d "$date" +%F 2>/dev/null)" = "$date" ] || die "not a date (YYYY-MM-DD): '$date'"
+  [[ "$at" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || die "not a time (HH:MM, 24 h, this machine's clock): '$at'"
+  repo=$(readlink -f "$repo" 2>/dev/null) && [ -d "$repo" ] || die "no such directory: ${args[2]}"
+  [[ "$repo" == *[[:space:]]* ]] && die "a repo path with spaces is not supported: $repo"
+  # KICKOFF_HOME is written into the crontab line, which a shell runs.
+  [[ "$KH" =~ ^[A-Za-z0-9_./+@-]+$ ]] || die "KICKOFF_HOME may only hold letters, digits and _ . / + @ - : $KH"
+  # The label goes into a key=value file and into notice titles: one plain line.
+  [[ "$lbl" == *[[:cntrl:]]* ]] && die "the label must be one line of plain text"
+  [ -r "$brief" ] && [ -s "$brief" ] || die "cannot read the brief, or it is empty: $brief"
+  [ -z "$profile" ] || [ -r "$KH/profiles/$profile.md" ] || [ -r "$KH/profiles/$profile.conf" ] || die "no profile '$profile' in $KH/profiles"
+  [ -e "$KH/tasks/$name.conf" ] && die "'$name' already exists (kickoff remove $name first)"
+  cron_has "$name" && die "the crontab already has a line for '$name'"
+  mkdir -p "$KH/tasks" "$KH/state"
+  [ "$(readlink -f "$brief")" = "$KH/tasks/$name.md" ] || cp "$brief" "$KH/tasks/$name.md"
+  { echo "date=$date"; echo "at=$at"; echo "repo=$repo"; echo "profile=$profile"; echo "label=$lbl"; echo "created=$TODAY"; } > "$KH/tasks/$name.conf"
+  h=$((10#${at%:*})); m=$((10#${at#*:}))
+  if ! cron_add "$name" "$m" "$h"; then rm -f "$KH/tasks/$name.conf"; die "not scheduled"; fi
+  log "$name: scheduled for on or after $date at $at in $repo"
+  echo "Scheduled '$name': starts on or after $date at $at ($(date +%Z), this machine's clock) in $repo."
+  echo "Read exactly what the session will be told:  kickoff show $name"
+}
+
+cmd_run() {
+  local dry=0 force=0 name=""
+  while [ $# -gt 0 ]; do case "$1" in --dry-run) dry=1;; --force) force=1;; *) name="$1";; esac; shift; done
+  [ -n "$name" ] || die "usage: kickoff run <name> [--dry-run] [--force]"
+  if [ ! -r "$KH/tasks/$name.conf" ]; then log "$name: run called but no such kickoff"; [ $dry = 1 ] && echo "no such kickoff"; exit 1; fi
+  local date repo profile sname out id
+  date=$(task "$name" date); repo=$(task "$name" repo); profile=$(task "$name" profile)
+  if [ $force = 0 ] && [[ "$TODAY" < "$date" ]]; then [ $dry = 1 ] && echo "nothing to do: not before $date (today is $TODAY)"; exit 0; fi
+  if [ -e "$KH/state/$name.done" ]; then [ $dry = 1 ] && echo "nothing to do: already started $(cat "$KH/state/$name.done")"; exit 0; fi
+  [ -r "$KH/tasks/$name.md" ] || { log "$name: brief missing"; exit 1; }
+  sname="$(kind "$profile"): $name"
+  if [ $dry = 1 ]; then echo "would start now in $repo: session \"$sname\", prompt of $(compose "$name" | wc -c) bytes"; exit 0; fi
+
+  # Claim the run before starting anything, so two cron ticks cannot both launch.
+  mkdir -p "$KH/state"
+  ( set -o noclobber; date -u +%FT%TZ > "$KH/state/$name.done" ) 2>/dev/null || exit 0
+  export PATH="$HOME/.local/bin:/usr/local/bin:$PATH"
+  if ! cd "$repo" 2>/dev/null; then
+    rm -f "$KH/state/$name.done"; log "$name: repo missing: $repo (will retry tomorrow)"
+    send_notice "$profile" "$(kind "$profile") could not start: $(label "$name")" "The repo is missing at $repo on $(hostname). It will try again tomorrow. Log: $KH/kickoff.log" 4 >/dev/null
+    exit 1
+  fi
+  if out=$("$CLAUDE" --bg -n "$sname" "$(compose "$name")" 2>&1); then
+    log "$name: started: $(echo "$out" | tr '\n' ' ' | cut -c1-200)"
+    id=$(echo "$out" | grep -oE '\b[0-9a-f]{8}\b' | head -1)
+    send_notice "$profile" "$(kind "$profile") started: $(label "$name")" "A background Claude Code session${id:+ ($id)} has started on $(hostname) in $repo. Follow it in the Claude app, or with: claude attach ${id:-<id from claude agents>}. It will send another notice when it finishes or needs you." >/dev/null
+  else
+    rm -f "$KH/state/$name.done"; log "$name: launch failed, will retry tomorrow: $(echo "$out" | tr '\n' ' ' | cut -c1-200)"
+    send_notice "$profile" "$(kind "$profile") could not start: $(label "$name")" "claude --bg failed on $(hostname): $(echo "$out" | tr '\n' ' ' | cut -c1-200). It will try again tomorrow. Log: $KH/kickoff.log" 4 >/dev/null
+    exit 1
+  fi
+  cron_remove "$name"; exit 0
+}
+
+cmd_list() {
+  local f name st
+  shopt -s nullglob
+  printf '%-22s %-11s %-6s %-12s %-26s %s\n' NAME "NOT BEFORE" AT PROFILE REPO STATUS
+  for f in "$KH"/tasks/*.conf; do
+    name=$(basename "$f" .conf)
+    if [ -e "$KH/state/$name.done" ]; then st="started $(cat "$KH/state/$name.done")"
+    elif cron_has "$name"; then st="waiting"; else st="NOT in the crontab"; fi
+    printf '%-22s %-11s %-6s %-12s %-26s %s\n' "$name" "$(task "$name" date)" "$(task "$name" at)" "$(task "$name" profile)" "$(basename "$(task "$name" repo)")" "$st"
+  done
+}
+
+cmd_remove() {
+  [ $# -eq 1 ] || die "usage: kickoff remove <name>"; need_task "$1"
+  cron_remove "$1" || die "could not take '$1' out of the crontab; nothing else was changed"
+  local to; to="$KH/removed/$1-$(date -u +%Y%m%dT%H%M%SZ)"; mkdir -p "$to"
+  mv "$KH/tasks/$1.conf" "$to/"; [ -e "$KH/tasks/$1.md" ] && mv "$KH/tasks/$1.md" "$to/"; [ -e "$KH/state/$1.done" ] && mv "$KH/state/$1.done" "$to/"
+  log "$1: removed"; echo "Removed '$1'. Its brief is kept in $to"
+}
+
+cmd_notify() {
+  local profile=""; [ "${1:-}" = "--profile" ] && { profile="${2:-}"; shift 2; }
+  [ $# -ge 2 ] || die "usage: kickoff notify [--profile P] <title> <body> [priority 1-5]"
+  send_notice "$profile" "$1" "$2" "${3:-3}"
+}
+cmd_end() {  # finished|blocked name text
+  local how="$1"; shift; [ $# -eq 2 ] || die "usage: kickoff $how <name> <one line>"; need_task "$1"
+  local p; p=$(task "$1" profile)
+  if [ "$how" = finished ]; then send_notice "$p" "$(kind "$p") finished: $(label "$1")" "$2"
+  else send_notice "$p" "$(kind "$p") needs you: $(label "$1")" "$2" 4; fi
+}
+
+usage() { cat <<'EOF'
+kickoff: start a Claude Code session by itself, once, on or after a date.
+
+  kickoff add <name> <YYYY-MM-DD> <repo-dir> <brief.md> [--at HH:MM] [--profile P] [--label TEXT]
+        Schedule it. Adds one line to your crontab. --at is this machine's clock (default 09:07).
+  kickoff list                    What is scheduled, and what has started.
+  kickoff show <name>             The whole prompt the session will get.
+  kickoff run <name> --dry-run    What cron would do right now. (cron itself calls: kickoff run <name>)
+  kickoff remove <name>           Unschedule it. The brief is kept.
+  kickoff notify [--profile P] <title> <body> [priority]     Send a notice now (also a way to test).
+  kickoff finished <name> <line>  \  called by the session itself when its turn ends
+  kickoff blocked <name> <line>   /
+
+Files are in $KICKOFF_HOME (default ~/.local/share/kickoffs): config, methodology.md,
+profiles/<p>.md and .conf, tasks/<name>.md and .conf, state/, kickoff.log.
+EOF
+}
+
+case "${1:-help}" in
+  add) shift; cmd_add "$@";; run) shift; cmd_run "$@";; list) cmd_list;;
+  show) [ $# -eq 2 ] || die "usage: kickoff show <name>"; need_task "$2"; compose "$2";;
+  remove) shift; cmd_remove "$@";; notify) shift; cmd_notify "$@";;
+  finished|blocked) cmd_end "$@";; help|-h|--help) usage;;
+  *) usage >&2; exit 2;;
+esac

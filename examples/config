@@ -1,0 +1,11 @@
+# $KICKOFF_HOME/config: where notices go unless a profile says otherwise.
+# Both routes are optional. With neither, notices are only written to kickoff.log.
+
+# A file holding one Slack incoming-webhook URL and nothing else. It is a secret:
+# keep it readable by you alone (kickoff sets it to mode 600 when it reads it).
+slack_webhook_file=~/.local/share/kickoffs/slack-webhook-url
+
+# Used when there is no webhook, or Slack refuses the post.
+# On a public ntfy server anyone who knows the topic name can read it.
+# ntfy_url=https://ntfy.example.com
+# ntfy_topic=kickoffs
