@@ -35,7 +35,6 @@ import (
 	"os/user"
 	"path/filepath"
 	"regexp"
-	"syscall"
 	"time"
 )
 
@@ -109,18 +108,6 @@ func newKickoff() *kickoff {
 	}
 }
 
-// init is a separate program next to this one.
-func (k *kickoff) sibling(program string, args []string) {
-	exe := filepath.Dir(k.self) + "/" + program
-	if st, err := os.Stat(exe); err != nil || st.IsDir() || syscall.Access(exe, 1) != nil {
-		die("this part of kickoff is not installed: %s is missing. Update your copy of kickoff and try again.", exe)
-	}
-	os.Setenv("KICKOFF_HOME", k.kh)
-	os.Setenv("KICKOFF_SELF", k.self)
-	err := syscall.Exec(exe, append([]string{exe}, args...), os.Environ())
-	die("cannot run %s: %v", exe, err)
-}
-
 const usage = `kickoff: start a coding-agent session by itself, once, on or after a date.
 
   kickoff init                    Set up, by answering a few questions.
@@ -192,7 +179,7 @@ func main() {
 	case "cron-uninstall":
 		k.cmdCron("uninstall", rest)
 	case "init":
-		k.sibling("kickoff-init", rest)
+		os.Exit(k.cmdInit(rest))
 	case "sync":
 		os.Exit(k.cmdSync(rest))
 	case "status":

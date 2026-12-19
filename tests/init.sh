@@ -3,6 +3,7 @@
 # HOME, scratch git repos, a scratch copy of the kickoff repo, and a fake `kickoff`
 # (KICKOFF_SELF) that only writes down how it was called.
 #   tests/init.sh
+#   KICKOFF_BIN=build/kickoff tests/init.sh    the same tests against the Go kickoff, which has init in it
 # shellcheck disable=SC2034  # out and rc are read inside the strings check() evaluates
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -14,7 +15,15 @@ check(){ if eval "$2"; then ok "$1"; else bad "$1" "$2"; fi; }
 
 # A scratch copy of the kickoff repo, so the tests decide which of its parts exist.
 mkdir -p "$T/kk/bin" "$T/kk/examples"
-cp "$HERE/../bin/kickoff-init" "$T/kk/bin/kickoff-init"
+if [ -n "${KICKOFF_BIN:-}" ]; then
+  # The Go kickoff is run as `kickoff init`, and carries its files inside it: a two-line
+  # stand-in lets every test below call it as $I, and KICKOFF_INIT_FILES points it at the scratch copy.
+  [ -x "$KICKOFF_BIN" ] || { echo "nothing to test at $KICKOFF_BIN" >&2; exit 1; }
+  printf '#!/bin/sh\nexec "%s" init "$@"\n' "$(readlink -f "$KICKOFF_BIN")" > "$T/kk/bin/kickoff-init"; chmod +x "$T/kk/bin/kickoff-init"
+  export KICKOFF_INIT_FILES="$T/kk"
+else
+  cp "$HERE/../bin/kickoff-init" "$T/kk/bin/kickoff-init"
+fi
 printf 'How to work: ticket, branch, PR.\n' > "$T/kk/examples/methodology.md"
 I="$T/kk/bin/kickoff-init"
 

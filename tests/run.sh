@@ -302,23 +302,22 @@ check "an unreadable crontab is never written over, and a bad time or word is re
 
 echo "the other programs"
 # The shell core hands init, sync, status, doctor, watch and metrics to programs next to it.
-# The Go kickoff has all of those in it but init.
-if [ "$(head -c 2 "$K")" = '#!' ]; then apart="init sync status"; else apart="init"; fi
+# The Go kickoff has all of them in it.
 mkdir "$T/bin"; cp "$K" "$T/bin/kickoff"
-out=$("$T/bin/kickoff" init 2>&1); rc=$?
-check "a part that is not installed is said plainly" '[ $rc = 1 ] && echo "$out" | grep -q "not installed: $T/bin/kickoff-init is missing"'
-for s in init sync status; do printf '#!/bin/bash\necho "%s|$*|$KICKOFF_HOME|$KICKOFF_SELF"\n' "$s" > "$T/bin/kickoff-$s"; chmod +x "$T/bin/kickoff-$s"; done
-check "init goes to its own program with the arguments" '[ "$("$T/bin/kickoff" init --yes x)" = "init|--yes x|$KICKOFF_HOME|$T/bin/kickoff" ]'
-check "it is told the home even when it is the default" '[ "$(env -u KICKOFF_HOME HOME="$T/fakehome" "$T/bin/kickoff" init)" = "init||$T/fakehome/.local/share/kickoffs|$T/bin/kickoff" ]'
-if [[ " $apart " == *" sync "* ]]; then
-  check "sync goes to its own program with the arguments" '[ "$("$T/bin/kickoff" sync --dry-run x)" = "sync|--dry-run x|$KICKOFF_HOME|$T/bin/kickoff" ]'
-else
-  check "sync is in it, and a kickoff-sync next to it is not used" '"$T/bin/kickoff" sync --dry-run | grep -q "^Sync: no profile has a tracker"'
+if [ "$(head -c 2 "$K")" = '#!' ]; then
+  out=$("$T/bin/kickoff" doctor 2>&1); rc=$?
+  check "a part that is not installed is said plainly" '[ $rc = 1 ] && echo "$out" | grep -q "not installed: $T/bin/kickoff-status is missing"'
 fi
-if [[ " $apart " == *" status "* ]]; then
+for s in init sync status; do printf '#!/bin/bash\necho "%s|$*|$KICKOFF_HOME|$KICKOFF_SELF"\n' "$s" > "$T/bin/kickoff-$s"; chmod +x "$T/bin/kickoff-$s"; done
+if [ "$(head -c 2 "$K")" = '#!' ]; then
+  check "init and sync go to their own programs with the arguments" '[ "$("$T/bin/kickoff" init --yes)" = "init|--yes|$KICKOFF_HOME|$T/bin/kickoff" ] && [ "$("$T/bin/kickoff" sync --dry-run x)" = "sync|--dry-run x|$KICKOFF_HOME|$T/bin/kickoff" ]'
   check "status, doctor, watch and metrics go to kickoff-status, which is told which" 'all=1; for c in status doctor watch metrics; do [ "$("$T/bin/kickoff" $c --json)" = "status|$c --json|$KICKOFF_HOME|$T/bin/kickoff" ] || all=0; done; [ $all = 1 ]'
+  check "they are told the home even when it is the default" '[ "$(env -u KICKOFF_HOME HOME="$T/fakehome" "$T/bin/kickoff" status)" = "status|status|$T/fakehome/.local/share/kickoffs|$T/bin/kickoff" ]'
 else
+  check "init is in it, and a kickoff-init next to it is not used" '"$T/bin/kickoff" init --help | grep -q "^kickoff init \[repo-dir\]"'
+  check "sync is in it, and a kickoff-sync next to it is not used" '"$T/bin/kickoff" sync --dry-run | grep -q "^Sync: no profile has a tracker"'
   check "status, doctor, watch and metrics are in it, and a kickoff-status next to it is not used" '"$T/bin/kickoff" status --json | grep -q "\"kickoffs\": \[" && "$T/bin/kickoff" metrics | grep -q "^# TYPE kickoff_state gauge" && "$T/bin/kickoff" doctor | grep -q "crontab" && [ -z "$("$T/bin/kickoff" watch 2>&1)" ] && [ -s "$KICKOFF_HOME/state/watch.last" ]'
+  check "the home is the default when none is given" '[ "$(env -u KICKOFF_HOME HOME="$T/fakehome" "$T/bin/kickoff" status --json | grep -c "\"home\": \"$T/fakehome/.local/share/kickoffs\"")" = 1 ]'
 fi
 
 echo; echo "$pass passed, $fail failed"; [ $fail = 0 ]
