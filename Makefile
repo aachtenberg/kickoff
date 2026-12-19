@@ -6,15 +6,17 @@
 
 build:
 	go build -o build/kickoff ./cmd/kickoff
-	ln -sf ../bin/kickoff-init ../bin/kickoff-sync build/
-	rm -f build/kickoff-status
+	ln -sf ../bin/kickoff-init build/
+	rm -f build/kickoff-status build/kickoff-sync
 
-# What is ported so far: bin/kickoff and bin/kickoff-status. Their suites must
-# pass against the shell programs and against the Go one.
+# What is ported so far: bin/kickoff, bin/kickoff-status and bin/kickoff-sync.
+# Their suites must pass against the scripts and against the Go program.
 test: build
 	go vet ./...
 	go test ./...
 	tests/run.sh
 	tests/status.sh
+	tests/sync.sh
 	KICKOFF_BIN=build/kickoff tests/run.sh
 	KICKOFF_BIN=build/kickoff tests/status.sh
+	KICKOFF_BIN=build/kickoff tests/sync.sh

@@ -30,6 +30,7 @@ jobs:
           tests/run.sh
           KICKOFF_BIN=build/kickoff tests/run.sh
           KICKOFF_BIN=build/kickoff tests/status.sh
+          KICKOFF_BIN=build/kickoff tests/sync.sh
           tests/init.sh
           tests/sync.sh
           tests/status.sh

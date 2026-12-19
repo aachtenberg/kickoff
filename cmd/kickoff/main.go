@@ -109,7 +109,7 @@ func newKickoff() *kickoff {
 	}
 }
 
-// init and sync are separate programs next to this one.
+// init is a separate program next to this one.
 func (k *kickoff) sibling(program string, args []string) {
 	exe := filepath.Dir(k.self) + "/" + program
 	if st, err := os.Stat(exe); err != nil || st.IsDir() || syscall.Access(exe, 1) != nil {
@@ -194,7 +194,7 @@ func main() {
 	case "init":
 		k.sibling("kickoff-init", rest)
 	case "sync":
-		k.sibling("kickoff-sync", rest)
+		os.Exit(k.cmdSync(rest))
 	case "status":
 		os.Exit(k.cmdStatus(rest))
 	case "doctor":
