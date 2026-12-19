@@ -51,6 +51,11 @@ type kickoff struct {
 	crontab   string
 	today     string // YYYY-MM-DD on this machine's clock
 	evName    string // the kickoff a notice is about, for its line in events.jsonl
+
+	// What status, doctor, watch and metrics take as now, in seconds since
+	// 1970, and the day that is here.
+	clock    float64
+	clockDay string
 }
 
 var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
@@ -85,7 +90,13 @@ func newKickoff() *kickoff {
 		self = r
 	}
 	def := home + "/.local/share/kickoffs"
+	clock := float64(time.Now().UnixNano()) / 1e9
+	if t := timeIn(os.Getenv("KICKOFF_NOW")); t != nil {
+		clock = *t
+	}
 	return &kickoff{
+		clock:     clock,
+		clockDay:  envOr("KICKOFF_TODAY", whole(clock).Format(day)),
 		self:      self,
 		home:      home,
 		kh:        envOr("KICKOFF_HOME", def),
@@ -98,7 +109,7 @@ func newKickoff() *kickoff {
 	}
 }
 
-// init, sync, status, doctor, watch and metrics are separate programs next to this one.
+// init and sync are separate programs next to this one.
 func (k *kickoff) sibling(program string, args []string) {
 	exe := filepath.Dir(k.self) + "/" + program
 	if st, err := os.Stat(exe); err != nil || st.IsDir() || syscall.Access(exe, 1) != nil {
@@ -184,8 +195,14 @@ func main() {
 		k.sibling("kickoff-init", rest)
 	case "sync":
 		k.sibling("kickoff-sync", rest)
-	case "status", "doctor", "watch", "metrics":
-		k.sibling("kickoff-status", os.Args[1:])
+	case "status":
+		os.Exit(k.cmdStatus(rest))
+	case "doctor":
+		os.Exit(k.cmdDoctor(rest))
+	case "watch":
+		k.cmdWatch()
+	case "metrics":
+		os.Exit(k.cmdMetrics(rest))
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 	default:

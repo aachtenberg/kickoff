@@ -301,12 +301,19 @@ before=$(cat "$T/cron.txt")
 check "an unreadable crontab is never written over, and a bad time or word is refused" '! FAKE_CRON_BROKEN=1 "$K" cron-install watch 2>/dev/null && ! FAKE_CRON_READONLY=1 "$K" cron-install watch 2>/dev/null && ! "$K" cron-install watch --at 7pm 2>/dev/null && ! "$K" cron-install everything 2>/dev/null && [ "$(cat "$T/cron.txt")" = "$before" ]'
 
 echo "the other programs"
+# The shell core hands init, sync, status, doctor, watch and metrics to programs next to it.
+# The Go core has status, doctor, watch and metrics in it, and hands on only init and sync.
+if [ "$(head -c 2 "$K")" = '#!' ]; then apart="init sync status"; else apart="init sync"; fi
 mkdir "$T/bin"; cp "$K" "$T/bin/kickoff"
-out=$("$T/bin/kickoff" doctor 2>&1); rc=$?
-check "a part that is not installed is said plainly" '[ $rc = 1 ] && echo "$out" | grep -q "not installed: $T/bin/kickoff-status is missing"'
+out=$("$T/bin/kickoff" sync 2>&1); rc=$?
+check "a part that is not installed is said plainly" '[ $rc = 1 ] && echo "$out" | grep -q "not installed: $T/bin/kickoff-sync is missing"'
 for s in init sync status; do printf '#!/bin/bash\necho "%s|$*|$KICKOFF_HOME|$KICKOFF_SELF"\n' "$s" > "$T/bin/kickoff-$s"; chmod +x "$T/bin/kickoff-$s"; done
 check "init and sync go to their own programs with the arguments" '[ "$("$T/bin/kickoff" init --yes)" = "init|--yes|$KICKOFF_HOME|$T/bin/kickoff" ] && [ "$("$T/bin/kickoff" sync --dry-run x)" = "sync|--dry-run x|$KICKOFF_HOME|$T/bin/kickoff" ]'
-check "status, doctor, watch and metrics go to kickoff-status, which is told which" 'for c in status doctor watch metrics; do [ "$("$T/bin/kickoff" $c --json)" = "status|$c --json|$KICKOFF_HOME|$T/bin/kickoff" ] || exit 1; done'
-check "they are told the home even when it is the default" '[ "$(env -u KICKOFF_HOME HOME="$T/fakehome" "$T/bin/kickoff" status)" = "status|status|$T/fakehome/.local/share/kickoffs|$T/bin/kickoff" ]'
+check "they are told the home even when it is the default" '[ "$(env -u KICKOFF_HOME HOME="$T/fakehome" "$T/bin/kickoff" sync)" = "sync||$T/fakehome/.local/share/kickoffs|$T/bin/kickoff" ]'
+if [[ " $apart " == *" status "* ]]; then
+  check "status, doctor, watch and metrics go to kickoff-status, which is told which" 'all=1; for c in status doctor watch metrics; do [ "$("$T/bin/kickoff" $c --json)" = "status|$c --json|$KICKOFF_HOME|$T/bin/kickoff" ] || all=0; done; [ $all = 1 ]'
+else
+  check "status, doctor, watch and metrics are in it, and a kickoff-status next to it is not used" '"$T/bin/kickoff" status --json | grep -q "\"kickoffs\": \[" && "$T/bin/kickoff" metrics | grep -q "^# TYPE kickoff_state gauge" && "$T/bin/kickoff" doctor | grep -q "crontab" && [ -z "$("$T/bin/kickoff" watch 2>&1)" ] && [ -s "$KICKOFF_HOME/state/watch.last" ]'
+fi
 
 echo; echo "$pass passed, $fail failed"; [ $fail = 0 ]

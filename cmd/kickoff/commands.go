@@ -5,7 +5,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 	"unicode"
@@ -14,16 +13,8 @@ import (
 func (k *kickoff) cmdList() {
 	const row = "%-22s %-11s %-6s %-12s %-26s %s\n"
 	fmt.Printf(row, "NAME", "NOT BEFORE", "AT", "PROFILE", "REPO", "STATUS")
-	entries, _ := os.ReadDir(k.path("tasks"))
-	var names []string
-	for _, e := range entries {
-		if n := e.Name(); strings.HasSuffix(n, ".conf") && !strings.HasPrefix(n, ".") {
-			names = append(names, strings.TrimSuffix(n, ".conf"))
-		}
-	}
-	sort.Strings(names)
 	crontab, _ := k.cronRead()
-	for _, name := range names {
+	for _, name := range k.names() {
 		st := "NOT in the crontab"
 		if ts, how, ok := k.howEnded(name); ok {
 			st = strings.Replace(how, ":", " with code ", 1) + " " + ts

@@ -3,10 +3,12 @@
 # a scratch KICKOFF_HOME built by hand in each state, a fixed "now", a fake `kickoff` that
 # records the notices it is asked to send, a fake `crontab` and a fake `claude`.
 #   tests/status.sh
+#   KICKOFF_BIN=build/kickoff tests/status.sh    the same tests against the Go kickoff, which has these commands in it
 # shellcheck disable=SC2034  # out, rc and j are read inside the strings check() evaluates
 set -u
 umask 077
-HERE="$(cd "$(dirname "$0")" && pwd)"; S="$HERE/../bin/kickoff-status"
+HERE="$(cd "$(dirname "$0")" && pwd)"; S="$(readlink -f "${KICKOFF_BIN:-$HERE/../bin/kickoff-status}")"
+[ -x "$S" ] || { echo "nothing to test at ${KICKOFF_BIN:-$HERE/../bin/kickoff-status}" >&2; exit 1; }
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 pass=0; fail=0
 ok()   { pass=$((pass+1)); echo "  ok   $1"; }

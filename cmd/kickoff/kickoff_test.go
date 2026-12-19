@@ -188,7 +188,8 @@ func TestLaunchPlan(t *testing.T) {
 
 func TestEventLine(t *testing.T) {
 	line := eventLine("2027-01-04T09:07:00Z", "a", "finished", "text", "Done: \"q\" \\ <b> & é\nnext", "odd")
-	want := `{"ts": "2027-01-04T09:07:00Z", "name": "a", "event": "finished", "text": "Done: \"q\" \\ <b> & é\nnext"}`
+	// Text outside ASCII is written as \u escapes, as the script wrote it.
+	want := `{"ts": "2027-01-04T09:07:00Z", "name": "a", "event": "finished", "text": "Done: \"q\" \\ <b> & \u00e9\nnext"}`
 	if line != want {
 		t.Errorf("eventLine:\n got %s\nwant %s", line, want)
 	}

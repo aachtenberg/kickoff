@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -15,6 +16,7 @@ func confValue(path, key string) string {
 		return ""
 	}
 	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSuffix(line, "\r") // a file saved with Windows line ends
 		if strings.HasPrefix(strings.TrimLeft(line, " \t"), "#") {
 			continue
 		}
@@ -57,6 +59,19 @@ func (k *kickoff) setting(profile, key string) string {
 
 func (k *kickoff) task(name, key string) string {
 	return confValue(k.path("tasks/"+name+".conf"), key)
+}
+
+// names is every kickoff on file, in order.
+func (k *kickoff) names() []string {
+	entries, _ := os.ReadDir(k.path("tasks"))
+	var names []string
+	for _, e := range entries {
+		if n := e.Name(); strings.HasSuffix(n, ".conf") && !strings.HasPrefix(n, ".") {
+			names = append(names, strings.TrimSuffix(n, ".conf"))
+		}
+	}
+	sort.Strings(names)
+	return names
 }
 
 // hasTask says whether a kickoff of this name is on file. A name that add would
