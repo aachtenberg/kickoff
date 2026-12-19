@@ -2,6 +2,16 @@
 # session can reach, and nothing else. Build from the repo root:
 #   docker build -f container/Dockerfile -t kickoff .
 # (container/compose.example.yml does this for you.)
+# The program is built first, in an image that has Go. Only the program goes into
+# the image below. No cgo, so it needs nothing of the system it lands on.
+FROM golang:1.27-bookworm AS build
+WORKDIR /src
+COPY go.mod files.go ./
+COPY cmd/ cmd/
+COPY examples/ examples/
+COPY skills/ skills/
+RUN CGO_ENABLED=0 go build -trimpath -o /kickoff ./cmd/kickoff
+
 FROM debian:12.12-slim
 
 # UID and GID of the user inside. Set them to your own (id -u, id -g) so files
@@ -11,8 +21,8 @@ ARG GID=1000
 # Extra Debian packages the sessions need, such as "postgresql-client jq".
 ARG EXTRA_PACKAGES=""
 
-# No cron package: Debian's cron daemon must run as root. container/kickoff-cron
-# does that job as the plain user (see the comment at its top).
+# No cron package: Debian's cron daemon must run as root. `kickoff _cron` does
+# that job as the plain user (see the comment at the top of cmd/kickoff/scheduler.go).
 # hadolint ignore=DL3008
 RUN apt-get update \
  && apt-get install -y --no-install-recommends bash ca-certificates curl git python3 tini tzdata ${EXTRA_PACKAGES} \
@@ -22,9 +32,9 @@ RUN apt-get update \
  && mkdir -p /data /home/kickoff/.local/bin \
  && chown -R kickoff:kickoff /data /home/kickoff
 
-COPY bin/ /opt/kickoff/bin/
+COPY --from=build /kickoff /opt/kickoff/bin/kickoff
 COPY examples/ /opt/kickoff/examples/
-COPY container/crontab container/kickoff-cron container/entrypoint.sh /opt/kickoff/container/
+COPY container/crontab container/entrypoint.sh /opt/kickoff/container/
 RUN chmod 755 /opt/kickoff/bin/* /opt/kickoff/container/* \
  && ln -s /opt/kickoff/container/crontab /usr/local/bin/crontab
 

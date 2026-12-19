@@ -27,8 +27,9 @@ func (k *kickoff) log(format string, a ...any) {
 }
 
 // asciiJSON writes every character of JSON text that is not plain ASCII as a
-// \u escape, which changes nothing of what the text says. The script did
-// this, so a line of events.jsonl is the same bytes whichever wrote it.
+// \u escape, which changes nothing of what the text says. A line of
+// events.jsonl is then plain ASCII, as every line written before this was a Go
+// program is, and reads the same in anything.
 func asciiJSON(s string) string {
 	plain := true
 	for i := 0; i < len(s) && plain; i++ {

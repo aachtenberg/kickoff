@@ -74,7 +74,7 @@ ok "the image builds"
 check "it has bash, curl, git, python3 and tini, and kickoff on the PATH" 'docker run --rm --network none "$ID:test" sh -c "command -v bash curl git python3 tini kickoff crontab >/dev/null && kickoff help | grep -q \"kickoff add\""'
 check "it runs as a plain user, not root" '[ "$(docker run --rm --network none "$ID:test" id -u)" = "$uid" ]'
 check "no agent is baked in unless asked for" '! docker run --rm --network none "$ID:test" sh -c "command -v claude || command -v opencode" >/dev/null'
-out=$(docker run --rm --network none -v "$REPO/tests:/opt/kickoff/tests:ro" "$ID:test" /opt/kickoff/tests/run.sh 2>&1)
+out=$(docker run --rm --network none -e KICKOFF_BIN=/opt/kickoff/bin/kickoff -v "$REPO/tests:/opt/kickoff/tests:ro" "$ID:test" /opt/kickoff/tests/run.sh 2>&1)
 echo "$out" | tail -1 | sed 's/^/       tests\/run.sh inside: /'
 check "tests/run.sh passes inside the image" 'echo "$out" | tail -1 | grep -qE "^[1-9][0-9]* passed, 0 failed$"'
 out=$(docker run --rm --network none --user 12345:12345 "$ID:test" 2>&1); rc=$?
@@ -90,6 +90,7 @@ echo "the schedule, end to end"
 dc up -d > "$T/up.log" 2>&1 || { tail -20 "$T/up.log"; bad "the container starts"; }
 check "the container starts and stays up" 'wait_for 30 test -e /data/cron.heartbeat && [ -n "$(dc ps -q --status running kickoff)" ]'
 check "the scheduler says it started" 'dc logs kickoff 2>&1 | grep -q "scheduler started"'
+check "doctor takes the container's scheduler for its cron" 'inside kickoff doctor | grep -q "^ok  *cron is running"'
 check "the clock is in the time zone asked for" 'inside date +%Z | grep -qE "^E[SD]T$"'
 check "inside is a plain user with no way to root" '[ "$(inside id -u)" = "$uid" ] && inside grep -q "^NoNewPrivs:.1$" /proc/self/status && inside grep -q "^CapEff:.0000000000000000$" /proc/self/status'
 # A time one or two minutes ahead on the container's clock, never less than 20 seconds away.

@@ -14,12 +14,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Lint
-        run: shellcheck -S warning bin/kickoff bin/kickoff-init bin/kickoff-status tests/*.sh container/entrypoint.sh container/crontab container/kickoff
+        run: shellcheck -S warning tests/*.sh container/entrypoint.sh container/crontab container/kickoff
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
           cache: false
-      - name: Go core
+      - name: Build
         run: |
           test -z "$(gofmt -l .)"
           go vet ./...
@@ -28,10 +28,6 @@ jobs:
       - name: Tests
         run: |
           tests/run.sh
-          KICKOFF_BIN=build/kickoff tests/run.sh
-          KICKOFF_BIN=build/kickoff tests/status.sh
-          KICKOFF_BIN=build/kickoff tests/sync.sh
-          KICKOFF_BIN=build/kickoff tests/init.sh
           tests/init.sh
           tests/sync.sh
           tests/status.sh

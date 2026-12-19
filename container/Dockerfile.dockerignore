@@ -1,7 +1,9 @@
-# Only bin/, examples/ and three files of container/ go into the image.
+# Only the program's source, the files it carries, and two files of container/ go into the build.
 *
-!bin
+!go.mod
+!files.go
+!cmd
 !examples
+!skills
 !container/crontab
-!container/kickoff-cron
 !container/entrypoint.sh

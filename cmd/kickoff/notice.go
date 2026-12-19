@@ -93,8 +93,8 @@ func (k *kickoff) sendNotice(profile, title, body, prio string) string {
 	}
 	url, topic := k.setting(profile, "ntfy_url"), k.setting(profile, "ntfy_topic")
 	if route == "none" && url != "" && topic != "" {
-		// The content type is the one curl sent when this was a shell script,
-		// so an ntfy server sees the same request as before.
+		// The content type is the one `curl -d` sends, which is what ntfy's own
+		// examples use, so an ntfy server sees the request it expects.
 		code = post(strings.TrimSuffix(url, "/")+"/"+topic, body,
 			"Content-Type", "application/x-www-form-urlencoded", "Title", title, "Priority", prio, "Tags", "robot")
 		k.log("notice [ntfy %s]: %s", code, title)

@@ -1,11 +1,12 @@
 #!/bin/bash
-# Tests for bin/kickoff-sync. Nothing real is touched: a scratch KICKOFF_HOME, a fake
+# Tests for kickoff sync. Nothing real is touched: a scratch KICKOFF_HOME, a fake
 # `kickoff` that records what it is asked to do, and a local stand-in for Plane and Jira.
-#   tests/sync.sh
-#   KICKOFF_BIN=build/kickoff tests/sync.sh    the same tests against the Go kickoff, which has sync in it
+#   make build && tests/sync.sh
+#   KICKOFF_BIN=/some/kickoff tests/sync.sh    test that program in place of build/kickoff
 # shellcheck disable=SC2034  # out and rc are read inside the strings check() evaluates
 set -u
-HERE="$(cd "$(dirname "$0")" && pwd)"; S="$HERE/../bin/kickoff-sync"
+HERE="$(cd "$(dirname "$0")" && pwd)"; K="$(readlink -f "${KICKOFF_BIN:-$HERE/../build/kickoff}")"
+[ -x "$K" ] || { echo "no kickoff at ${KICKOFF_BIN:-$HERE/../build/kickoff}. Build it first: make build" >&2; exit 1; }
 T="$(mktemp -d)"; trap 'kill $(jobs -p) 2>/dev/null; [ -n "${KEEP:-}" ] || rm -rf "$T"' EXIT; [ -n "${KEEP:-}" ] && echo "T=$T"
 pass=0; fail=0
 ok()   { pass=$((pass+1)); echo "  ok   $1"; }
@@ -31,11 +32,8 @@ case "$1" in
 esac
 F
 chmod +x "$T/kickoff"
-# The Go kickoff is run as `kickoff sync`: a two-line stand-in lets every test below call it as $S.
-if [ -n "${KICKOFF_BIN:-}" ]; then
-  [ -x "$KICKOFF_BIN" ] || { echo "nothing to test at $KICKOFF_BIN" >&2; exit 1; }
-  printf '#!/bin/sh\nexec "%s" sync "$@"\n' "$(readlink -f "$KICKOFF_BIN")" > "$T/sync"; chmod +x "$T/sync"; S="$T/sync"
-fi
+# A two-line stand-in, so every test below can run `kickoff sync` as "$S".
+printf '#!/bin/sh\nexec "%s" sync "$@"\n' "$K" > "$T/sync"; chmod +x "$T/sync"; S="$T/sync"
 export KICKOFF_HOME="$T/home" KICKOFF_SELF="$T/kickoff" FAKE_CORE_LOG="$T/core.log" KICKOFF_TODAY=2026-12-18
 P="$KICKOFF_HOME/profiles"; mkdir -p "$P" "$T/repo"
 reset() { rm -rf "$KICKOFF_HOME/tasks" "$KICKOFF_HOME/state" "$KICKOFF_HOME/removed" "$P"/*.conf "$T"/core.log* "$T"/got.*; }
@@ -68,7 +66,7 @@ check "the description is plain text, quoted and marked as ticket text" 'grep -q
 check "no line of ticket text is left unquoted" '[ "$(sed "1,/^## Ticket text/d" "$B" | grep -vc "^>\|^$\|^Everything below")" = 0 ]'
 check "the token file is set to mode 600" '[ "$(stat -c %a "$T/plane.token")" = 600 ]'
 check "the token is sent in the X-API-Key header" 'grep -q "\"x-api-key\": \"plane-secret-token\"" "$T/got.main"'
-check "the token is not in the output, the briefs, the add arguments or the process list" 'grep -q "kickoff[- ]sync" "$T/core.log.ps" && nosecret "$T/out.plane" "$KICKOFF_HOME" "$T/core.log" "$T/core.log.ps"'
+check "the token is not in the output, the briefs, the add arguments or the process list" 'grep -q "kickoff sync" "$T/core.log.ps" && nosecret "$T/out.plane" "$KICKOFF_HOME" "$T/core.log" "$T/core.log.ps"'
 check "the brief file handed to add is cleaned up" '! ls $(cat "$T/core.log.briefs") 2>/dev/null | grep -q .'
 out=$("$S" 2>&1); rc=$?
 check "a second run schedules nothing more and says already scheduled" '[ $rc = 0 ] && [ "$(calls add)" = 3 ] && echo "$out" | grep -q "^river: already scheduled OTTER-45 for 2027-01-04$" && echo "$out" | tail -1 | grep -q "0 scheduled, 3 already scheduled"'

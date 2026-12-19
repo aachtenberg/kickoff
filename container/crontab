@@ -1,6 +1,6 @@
 #!/bin/bash
 # `crontab` for the kickoff container. The crontab is one file on the volume
-# ($KICKOFF_CRON_FILE, default /data/crontab), read every minute by kickoff-cron.
+# ($KICKOFF_CRON_FILE, default /data/crontab), read every minute by `kickoff _cron`.
 # It takes the same calls kickoff makes of the real one: -l to print, - to
 # replace from standard input, plus a file name to replace from a file and -r
 # to remove.

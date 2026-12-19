@@ -104,15 +104,22 @@ func (c cronView) path() string {
 	return p
 }
 
+// cronRunning says whether something is there to start the crontab's lines: a
+// cron daemon, or kickoff's own scheduler, which stands in for one in the container.
 func cronRunning() bool {
 	procs, _ := os.ReadDir("/proc")
 	for _, p := range procs {
-		if n := p.Name(); n[0] < '0' || n[0] > '9' {
+		pid := p.Name()
+		if pid[0] < '0' || pid[0] > '9' {
 			continue
 		}
-		switch strings.TrimSpace(readText("/proc/" + p.Name() + "/comm")) {
+		switch strings.TrimSpace(readText("/proc/" + pid + "/comm")) {
 		case "cron", "crond", "fcron", "supercronic", "anacron":
 			return true
+		case "kickoff":
+			if args := strings.Split(readText("/proc/"+pid+"/cmdline"), "\x00"); len(args) > 1 && args[1] == "_cron" {
+				return true
+			}
 		}
 	}
 	return false

@@ -20,17 +20,19 @@ This is an independent project. It is not made or endorsed by any agent's vendor
 - A scheduled agent in the cloud cannot reach what only your machine can: a VPN, a tunnel, a database, a mount, a cluster.
 - A ticket with a date still needs someone to remember it.
 
-`kickoff` is a few small scripts around `cron` and your agent's command line.
+`kickoff` is one small program around `cron` and your agent's command line.
 
 ## Set up
 
-Needs Linux, bash, cron, curl, python3, and at least one agent CLI, logged in as the user whose crontab this is.
+Needs Linux, cron, and at least one agent CLI, logged in as the user whose crontab this is. Building it needs Go 1.22 or later; nothing else.
 
 ```
 git clone https://github.com/aachtenberg/kickoff ~/src/kickoff
-ln -s ~/src/kickoff/bin/kickoff ~/.local/bin/kickoff
+make -C ~/src/kickoff install
 cd ~/repos/my-app && kickoff init
 ```
+
+`make install` builds the program into `~/.local/bin`, which must be on your PATH. To update, pull and run it again. Without a clone, `go install github.com/aachtenberg/kickoff/cmd/kickoff@latest` puts the same program in `~/go/bin`.
 
 `kickoff init` asks a few questions about the repo (which agent, which tracker, whether it may merge, where notices go) and writes the files for you. It also teaches your agent about kickoff: a skill for Claude Code, or a section in `AGENTS.md` for opencode and Codex. `kickoff init --yes` takes every default without asking.
 
@@ -156,7 +158,7 @@ The [documentation](docs/README.md) covers how it works, scheduling, trackers, p
 
 ## Limits
 
-- Linux only as written: it uses GNU `readlink -f` and `date -d`.
+- Tried on Linux only. It builds for macOS, but nothing has been run there, and `kickoff doctor` looks for cron in `/proc`.
 - One start per kickoff. It does not repeat.
 - The time is the machine's clock and time zone, and the machine must be on.
 - The agent's login must still be valid on the day. `kickoff doctor` shows what it can about that.
@@ -167,10 +169,10 @@ The [documentation](docs/README.md) covers how it works, scheduling, trackers, p
 ## Tests
 
 ```
-tests/run.sh && tests/init.sh && tests/sync.sh && tests/status.sh && tests/container.sh
+make test && tests/container.sh
 ```
 
-Nothing real is touched: a scratch home, fake agents, a fake `crontab` kept in a file, and local stand-ins for Slack, ntfy, Plane and Jira. The container test needs Docker and skips without it.
+`make test` builds the program, runs the Go tests, and runs the four suites in `tests/` against what it built. Nothing real is touched: a scratch home, fake agents, a fake `crontab` kept in a file, and local stand-ins for Slack, ntfy, Plane and Jira. The suites need bash, curl and python3. The container test needs Docker and skips without it.
 
 ## Licence
 
