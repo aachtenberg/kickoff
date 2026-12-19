@@ -1,0 +1,2 @@
+# The Go port is built here (make build). bin/kickoff is still the shell script.
+/build/

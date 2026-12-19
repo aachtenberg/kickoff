@@ -3,9 +3,11 @@
 # `claude`, `opencode` and `codex`, a fake `crontab` kept in a file, and local
 # stand-ins for Slack and ntfy.
 #   tests/run.sh
+#   KICKOFF_BIN=build/kickoff tests/run.sh    the same tests against another build of kickoff
 # shellcheck disable=SC2034  # out, rc and p are read inside the strings check() evaluates
 set -u
-HERE="$(cd "$(dirname "$0")" && pwd)"; K="$HERE/../bin/kickoff"
+HERE="$(cd "$(dirname "$0")" && pwd)"; K="$(readlink -f "${KICKOFF_BIN:-$HERE/../bin/kickoff}")"
+[ -x "$K" ] || { echo "no kickoff to test at ${KICKOFF_BIN:-$HERE/../bin/kickoff}" >&2; exit 1; }
 T="$(mktemp -d)"; trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$T"' EXIT
 pass=0; fail=0
 ok()   { pass=$((pass+1)); echo "  ok   $1"; }
