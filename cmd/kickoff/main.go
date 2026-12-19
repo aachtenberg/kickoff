@@ -174,6 +174,8 @@ func main() {
 		k.cmdEnd(cmd, rest)
 	case "_supervise":
 		k.cmdSupervise(rest)
+	case "_cron":
+		os.Exit(k.cmdScheduler(rest))
 	case "cron-install":
 		k.cmdCron("install", rest)
 	case "cron-uninstall":
