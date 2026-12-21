@@ -1,6 +1,6 @@
 # How it works
 
-kickoff is a few small scripts around two things you already have: `cron` and your coding agent's command line. It has no daemon and no interface of its own.
+kickoff is one small program around two things you already have: `cron` and your coding agent's command line. It has no daemon and no interface of its own.
 
 ## The parts
 
@@ -44,13 +44,15 @@ logs/, reports/         output of non-Claude runs; long reports     written duri
 events.jsonl            every change of state                       appended as things happen
 ```
 
-## The scripts
+## The program
+
+kickoff is one Go program with no dependencies outside Go's standard library.
 
 | File | What it does |
 |---|---|
-| `bin/kickoff` | The core: add, run, show, list, remove, notices, the crontab, and starting each agent |
-| `bin/kickoff-init` | The setup interview |
-| `bin/kickoff-sync` | Reads Plane and Jira and schedules labelled items |
-| `bin/kickoff-status` | status, doctor, watch and metrics |
-| `skills/kickoff/` and `examples/AGENTS-section.md` | What teaches an agent session to schedule work |
-| `container/` | The image, the compose example and a host wrapper |
+| `cmd/kickoff/` | The program. `add.go` and `run.go` schedule and start a kickoff; `notice.go` sends notices; `cron.go` edits the crontab |
+| `cmd/kickoff/status.go`, `doctor.go`, `watch.go`, `metrics.go` | status, doctor, watch and metrics |
+| `cmd/kickoff/sync.go`, `tracker.go`, `text.go` | Reads Plane and Jira and schedules labelled items |
+| `cmd/kickoff/init.go` | The setup interview |
+| `files.go`, `skills/kickoff/` and `examples/` | What teaches an agent session to schedule work, and the methodology. `kickoff init` hands these out; they are built into the program |
+| `container/` | The image, the compose example and a host wrapper. Its scheduler is `kickoff _cron` (`cmd/kickoff/scheduler.go`) |

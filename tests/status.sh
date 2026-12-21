@@ -1,12 +1,15 @@
 #!/bin/bash
-# Tests for bin/kickoff-status (status, doctor, watch, metrics). Nothing real is touched:
+# Tests for kickoff status, doctor, watch and metrics. Nothing real is touched:
 # a scratch KICKOFF_HOME built by hand in each state, a fixed "now", a fake `kickoff` that
 # records the notices it is asked to send, a fake `crontab` and a fake `claude`.
-#   tests/status.sh
+#   make build && tests/status.sh
+#   KICKOFF_BIN=/some/kickoff tests/status.sh    test that program in place of build/kickoff
 # shellcheck disable=SC2034  # out, rc and j are read inside the strings check() evaluates
 set -u
 umask 077
-HERE="$(cd "$(dirname "$0")" && pwd)"; S="$HERE/../bin/kickoff-status"
+HERE="$(cd "$(dirname "$0")" && pwd)"; K="$(readlink -f "${KICKOFF_BIN:-$HERE/../build/kickoff}")"
+[ -x "$K" ] || { echo "no kickoff at ${KICKOFF_BIN:-$HERE/../build/kickoff}. Build it first: make build" >&2; exit 1; }
+S="$K"   # every test below runs it as "$S" status, "$S" doctor, "$S" watch or "$S" metrics
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 pass=0; fail=0
 ok()   { pass=$((pass+1)); echo "  ok   $1"; }

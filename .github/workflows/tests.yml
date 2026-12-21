@@ -14,7 +14,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Lint
-        run: shellcheck -S warning bin/kickoff bin/kickoff-init bin/kickoff-status tests/*.sh container/entrypoint.sh container/crontab container/kickoff
+        run: shellcheck -S warning tests/*.sh container/entrypoint.sh container/crontab container/kickoff
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test ./...
+          make build
       - name: Tests
         run: |
           tests/run.sh

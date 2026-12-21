@@ -19,4 +19,4 @@ chmod 700 "$data" "$KICKOFF_HOME" 2>/dev/null
 if ! command -v claude >/dev/null 2>&1 && ! command -v opencode >/dev/null 2>&1 && ! command -v codex >/dev/null 2>&1; then
   echo "kickoff: no agent command (claude, opencode, codex) is installed in this image yet. See container/README.md." >&2
 fi
-exec /opt/kickoff/container/kickoff-cron
+exec /opt/kickoff/bin/kickoff _cron

@@ -1,11 +1,13 @@
 #!/bin/bash
-# Tests for bin/kickoff. Nothing real is touched: a scratch KICKOFF_HOME, a fake
-# `claude`, `opencode` and `codex`, a fake `crontab` kept in a file, and local
-# stand-ins for Slack and ntfy.
-#   tests/run.sh
+# Tests for kickoff: add, run, show, list, remove, notices and the crontab. Nothing real is
+# touched: a scratch KICKOFF_HOME, a fake `claude`, `opencode` and `codex`, a fake `crontab`
+# kept in a file, and local stand-ins for Slack and ntfy.
+#   make build && tests/run.sh
+#   KICKOFF_BIN=/some/kickoff tests/run.sh    test that program in place of build/kickoff
 # shellcheck disable=SC2034  # out, rc and p are read inside the strings check() evaluates
 set -u
-HERE="$(cd "$(dirname "$0")" && pwd)"; K="$HERE/../bin/kickoff"
+HERE="$(cd "$(dirname "$0")" && pwd)"; K="$(readlink -f "${KICKOFF_BIN:-$HERE/../build/kickoff}")"
+[ -x "$K" ] || { echo "no kickoff at ${KICKOFF_BIN:-$HERE/../build/kickoff}. Build it first: make build" >&2; exit 1; }
 T="$(mktemp -d)"; trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$T"' EXIT
 pass=0; fail=0
 ok()   { pass=$((pass+1)); echo "  ok   $1"; }
@@ -298,13 +300,14 @@ check "cron-uninstall with nothing to remove says so and succeeds" '"$K" cron-un
 before=$(cat "$T/cron.txt")
 check "an unreadable crontab is never written over, and a bad time or word is refused" '! FAKE_CRON_BROKEN=1 "$K" cron-install watch 2>/dev/null && ! FAKE_CRON_READONLY=1 "$K" cron-install watch 2>/dev/null && ! "$K" cron-install watch --at 7pm 2>/dev/null && ! "$K" cron-install everything 2>/dev/null && [ "$(cat "$T/cron.txt")" = "$before" ]'
 
-echo "the other programs"
+echo "one program"
+# init, sync, status, doctor, watch and metrics are part of kickoff. A program of an older
+# kickoff left next to it (kickoff-init, kickoff-sync, kickoff-status) is not used.
 mkdir "$T/bin"; cp "$K" "$T/bin/kickoff"
-out=$("$T/bin/kickoff" doctor 2>&1); rc=$?
-check "a part that is not installed is said plainly" '[ $rc = 1 ] && echo "$out" | grep -q "not installed: $T/bin/kickoff-status is missing"'
 for s in init sync status; do printf '#!/bin/bash\necho "%s|$*|$KICKOFF_HOME|$KICKOFF_SELF"\n' "$s" > "$T/bin/kickoff-$s"; chmod +x "$T/bin/kickoff-$s"; done
-check "init and sync go to their own programs with the arguments" '[ "$("$T/bin/kickoff" init --yes)" = "init|--yes|$KICKOFF_HOME|$T/bin/kickoff" ] && [ "$("$T/bin/kickoff" sync --dry-run x)" = "sync|--dry-run x|$KICKOFF_HOME|$T/bin/kickoff" ]'
-check "status, doctor, watch and metrics go to kickoff-status, which is told which" 'for c in status doctor watch metrics; do [ "$("$T/bin/kickoff" $c --json)" = "status|$c --json|$KICKOFF_HOME|$T/bin/kickoff" ] || exit 1; done'
-check "they are told the home even when it is the default" '[ "$(env -u KICKOFF_HOME HOME="$T/fakehome" "$T/bin/kickoff" status)" = "status|status|$T/fakehome/.local/share/kickoffs|$T/bin/kickoff" ]'
+check "init is in it" '"$T/bin/kickoff" init --help | grep -q "^kickoff init \[repo-dir\]"'
+check "sync is in it" '"$T/bin/kickoff" sync --dry-run | grep -q "^Sync: no profile has a tracker"'
+check "status, doctor, watch and metrics are in it" '"$T/bin/kickoff" status --json | grep -q "\"kickoffs\": \[" && "$T/bin/kickoff" metrics | grep -q "^# TYPE kickoff_state gauge" && "$T/bin/kickoff" doctor | grep -q "crontab" && [ -z "$("$T/bin/kickoff" watch 2>&1)" ] && [ -s "$KICKOFF_HOME/state/watch.last" ]'
+check "the home is the default when none is given" '[ "$(env -u KICKOFF_HOME HOME="$T/fakehome" "$T/bin/kickoff" status --json | grep -c "\"home\": \"$T/fakehome/.local/share/kickoffs\"")" = 1 ]'
 
 echo; echo "$pass passed, $fail failed"; [ $fail = 0 ]

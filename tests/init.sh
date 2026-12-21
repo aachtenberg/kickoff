@@ -1,20 +1,25 @@
 #!/bin/bash
-# Tests for bin/kickoff-init. Nothing real is touched: a scratch KICKOFF_HOME, a scratch
-# HOME, scratch git repos, a scratch copy of the kickoff repo, and a fake `kickoff`
+# Tests for kickoff init. Nothing real is touched: a scratch KICKOFF_HOME, a scratch
+# HOME, scratch git repos, a scratch copy of the files init hands out, and a fake `kickoff`
 # (KICKOFF_SELF) that only writes down how it was called.
-#   tests/init.sh
+#   make build && tests/init.sh
+#   KICKOFF_BIN=/some/kickoff tests/init.sh    test that program in place of build/kickoff
 # shellcheck disable=SC2034  # out and rc are read inside the strings check() evaluates
 set -u
-HERE="$(cd "$(dirname "$0")" && pwd)"
+HERE="$(cd "$(dirname "$0")" && pwd)"; K="$(readlink -f "${KICKOFF_BIN:-$HERE/../build/kickoff}")"
+[ -x "$K" ] || { echo "no kickoff at ${KICKOFF_BIN:-$HERE/../build/kickoff}. Build it first: make build" >&2; exit 1; }
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 pass=0; fail=0
 ok()   { pass=$((pass+1)); echo "  ok   $1"; }
 bad()  { fail=$((fail+1)); echo "  FAIL $1"; [ -n "${2:-}" ] && echo "       $2"; }
 check(){ if eval "$2"; then ok "$1"; else bad "$1" "$2"; fi; }
 
-# A scratch copy of the kickoff repo, so the tests decide which of its parts exist.
+# kickoff carries the files init hands out inside it. KICKOFF_INIT_FILES names a directory
+# to take them from in their place, so the tests decide which of them exist. A two-line
+# stand-in lets every test below run `kickoff init` as "$I".
 mkdir -p "$T/kk/bin" "$T/kk/examples"
-cp "$HERE/../bin/kickoff-init" "$T/kk/bin/kickoff-init"
+printf '#!/bin/sh\nexec "%s" init "$@"\n' "$K" > "$T/kk/bin/kickoff-init"; chmod +x "$T/kk/bin/kickoff-init"
+export KICKOFF_INIT_FILES="$T/kk"
 printf 'How to work: ticket, branch, PR.\n' > "$T/kk/examples/methodology.md"
 I="$T/kk/bin/kickoff-init"
 

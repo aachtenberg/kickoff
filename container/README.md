@@ -92,7 +92,7 @@ The agent itself comes from the `AGENTS` build arg: `claude`, `opencode`, both, 
 
 ## How it works inside
 
-- The container runs as the user `kickoff`, never root. Debian's cron needs root, so the container has its own small scheduler, `kickoff-cron`. Once a minute it reads `/data/crontab` and starts the lines that are due. `crontab -l` and `crontab -` inside work on that file, so kickoff is unchanged.
+- The container runs as the user `kickoff`, never root. Debian's cron needs root, so the container has its own small scheduler, `kickoff _cron`. Once a minute it reads `/data/crontab` and starts the lines that are due. `crontab -l` and `crontab -` inside work on that file, so kickoff is unchanged.
 - It is long-lived on purpose. A `claude --bg` session lives in a background process. If the container stopped after the launch, the session would stop with it.
 - One volume, `/data`, holds what must last: `kickoffs/` (kickoff's files), `crontab`, `claude/` (the agent's login and sessions), `cron.log` and `cron.heartbeat`.
 
